@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "780332957476",
+    "project_id": "donanimkiyasla",
+    "storage_bucket": "donanimkiyasla.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:780332957476:android:fecb5e263b890d37abbdb1",
+        "android_client_info": {
+          "package_name": "com.enes.donanimkiyasla"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDLy671JyPZ1p2eYgQxe1QoZcnsI9dnfUM"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
