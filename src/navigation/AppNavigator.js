@@ -7,6 +7,7 @@ import CPUCompareScreen from '../screens/CPUCompareScreen';
 import GPUCompareScreen from '../screens/GPUCompareScreen';
 import SystemCompareScreen from '../screens/SystemCompareScreen';
 import RecommendedSystemsScreen from '../screens/RecommendedSystemsScreen';
+import BenchmarkRankingsScreen from '../screens/BenchmarkRankingsScreen';
 import { useTheme } from '../context/ThemeContext';
 
 const Stack = createStackNavigator();
@@ -31,9 +32,11 @@ const AppNavigator = () => {
                 <Stack.Screen name="GPUCompare" component={GPUCompareScreen} />
                 <Stack.Screen name="SystemCompare" component={SystemCompareScreen} />
                 <Stack.Screen name="RecommendedSystems" component={RecommendedSystemsScreen} />
+                <Stack.Screen name="BenchmarkRankings" component={BenchmarkRankingsScreen} />
             </Stack.Navigator>
         </NavigationContainer>
     );
 };
 
 export default AppNavigator;
+

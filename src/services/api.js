@@ -96,4 +96,19 @@ export const sendHeartbeat = async (deviceInfo) => {
     }
 };
 
+// Uygulama ayarlarını getir
+export const getAppConfig = async () => {
+    try {
+        const response = await api.get('/config');
+        return response.data;
+    } catch (error) {
+        console.error('Error fetching app config:', error);
+        // Hata durumunda default değerler döndür
+        return {
+            requiredAdsCount: '2',
+            adUnlockDurationHours: '24',
+        };
+    }
+};
+
 export default api;

@@ -1,14 +1,18 @@
-import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator } from 'react-native';
+import React, { useEffect, useState, useCallback } from 'react';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, Alert } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { COLORS, SIZES } from '../constants/theme';
-import { getRecommendedSystems } from '../services/api';
+import { getRecommendedSystems, getAppConfig } from '../services/api';
 import { useTheme } from '../context/ThemeContext';
+import { RewardedAd, RewardedAdEventType, TestIds } from 'react-native-google-mobile-ads';
 
 const RECOMMEND_UNLOCK_KEY = 'recommendedSystemsUnlockedUntil_v1';
 const RECOMMEND_ADS_STATE_KEY = 'recommendedSystemsAdsState_v1';
-const REWARDED_AD_UNIT_ID = 'ca-app-pub-7294356781694753/7634718486';
+
+// Test modunda test ID kullan
+const REWARDED_AD_UNIT_ID = TestIds.REWARDED;
+// Production için: 'ca-app-pub-7294356781694753/7634718486'
 
 const ResolutionFilter = ({ value, active, onPress, colors }) => (
     <TouchableOpacity
@@ -28,6 +32,29 @@ const RecommendedSystemsScreen = () => {
     const [gateLoading, setGateLoading] = useState(true);
     const [isUnlocked, setIsUnlocked] = useState(false);
     const [adsWatched, setAdsWatched] = useState(0);
+    const [adLoading, setAdLoading] = useState(false);
+
+    // Dinamik config değerleri
+    const [requiredAdsCount, setRequiredAdsCount] = useState(2);
+    const [unlockDurationHours, setUnlockDurationHours] = useState(24);
+
+    // Config'i API'den çek
+    useEffect(() => {
+        const loadConfig = async () => {
+            try {
+                const config = await getAppConfig();
+                if (config.requiredAdsCount) {
+                    setRequiredAdsCount(parseInt(config.requiredAdsCount, 10) || 2);
+                }
+                if (config.adUnlockDurationHours) {
+                    setUnlockDurationHours(parseInt(config.adUnlockDurationHours, 10) || 24);
+                }
+            } catch (e) {
+                console.log('Config load error:', e);
+            }
+        };
+        loadConfig();
+    }, []);
 
     const initGate = async () => {
         try {
@@ -65,7 +92,7 @@ const RecommendedSystemsScreen = () => {
         }
     };
 
-    const handleWatchAd = async () => {
+    const onAdWatched = useCallback(async () => {
         try {
             const today = new Date().toISOString().slice(0, 10);
             const newCount = adsWatched + 1;
@@ -76,13 +103,63 @@ const RecommendedSystemsScreen = () => {
                 JSON.stringify({ date: today, count: newCount })
             );
 
-            if (newCount >= 2) {
-                const unlockUntil = Date.now() + 24 * 60 * 60 * 1000;
+            if (newCount >= requiredAdsCount) {
+                const unlockUntil = Date.now() + unlockDurationHours * 60 * 60 * 1000;
                 await AsyncStorage.setItem(RECOMMEND_UNLOCK_KEY, String(unlockUntil));
                 setIsUnlocked(true);
             }
         } catch (e) {
-            console.log('Gate fake ad error', e);
+            console.log('Ad reward save error', e);
+        }
+    }, [adsWatched, requiredAdsCount, unlockDurationHours]);
+
+    const handleWatchAd = async () => {
+        try {
+            setAdLoading(true);
+
+            // Rewarded ad oluştur
+            const rewarded = RewardedAd.createForAdRequest(REWARDED_AD_UNIT_ID, {
+                requestNonPersonalizedAdsOnly: true,
+            });
+
+            let loadedUnsub = null;
+            let earnedUnsub = null;
+
+            // Yüklendi event
+            loadedUnsub = rewarded.addAdEventListener(RewardedAdEventType.LOADED, () => {
+                console.log('Rewarded ad loaded');
+                setAdLoading(false);
+                rewarded.show().catch((err) => {
+                    console.log('Ad show error:', err);
+                    setAdLoading(false);
+                    if (loadedUnsub) loadedUnsub();
+                    if (earnedUnsub) earnedUnsub();
+                });
+            });
+
+            // Ödül kazanıldı event
+            earnedUnsub = rewarded.addAdEventListener(RewardedAdEventType.EARNED_REWARD, (reward) => {
+                console.log('User earned reward:', reward);
+                onAdWatched();
+                // Cleanup
+                if (loadedUnsub) loadedUnsub();
+                if (earnedUnsub) earnedUnsub();
+            });
+
+            // Reklamı yükle
+            rewarded.load();
+
+            // Timeout - 15 saniye bekle
+            setTimeout(() => {
+                setAdLoading(false);
+                if (loadedUnsub) loadedUnsub();
+                if (earnedUnsub) earnedUnsub();
+            }, 15000);
+
+        } catch (e) {
+            console.log('Ad error:', e);
+            setAdLoading(false);
+            Alert.alert('Hata', 'Reklam yüklenirken bir hata oluştu.');
         }
     };
 
@@ -141,18 +218,22 @@ const RecommendedSystemsScreen = () => {
                     <View style={[styles.gateCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
                         <Text style={[styles.gateTitle, { color: colors.text }]}>Sistem tavsiyelerini görmek için reklam izle</Text>
                         <Text style={[styles.gateText, { color: colors.textSecondary }]}>
-                            Bu bölümü açmak için bugün 2 adet ödüllü reklam izlemen gerekiyor. Karşılığında 24 saat
+                            Bu bölümü açmak için bugün {requiredAdsCount} adet ödüllü reklam izlemen gerekiyor. Karşılığında {unlockDurationHours} saat
                             boyunca sistem tavsiyeleri kilidi açılır.
                         </Text>
-                        <Text style={[styles.gateCounter, { color: colors.primary }]}>{adsWatched}/2 reklam izledin</Text>
+                        <Text style={[styles.gateCounter, { color: colors.primary }]}>{adsWatched}/{requiredAdsCount} reklam izledin</Text>
                         <TouchableOpacity
-                            style={[styles.gateButton, { backgroundColor: colors.primary }]}
+                            style={[styles.gateButton, { backgroundColor: colors.primary }, adLoading && { opacity: 0.6 }]}
                             onPress={handleWatchAd}
-                            disabled={adsWatched >= 2}
+                            disabled={adsWatched >= requiredAdsCount || adLoading}
                         >
-                            <Text style={styles.gateButtonText}>
-                                {adsWatched >= 2 ? 'Kilidi açıldı' : 'Reklam İzle'}
-                            </Text>
+                            {adLoading ? (
+                                <ActivityIndicator color="#fff" size="small" />
+                            ) : (
+                                <Text style={styles.gateButtonText}>
+                                    {adsWatched >= requiredAdsCount ? 'Kilidi açıldı' : 'Reklam İzle'}
+                                </Text>
+                            )}
                         </TouchableOpacity>
                     </View>
                 </View>

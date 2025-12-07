@@ -51,6 +51,14 @@
           "sounds": [],
           "mode": "production"
         }
+      ],
+      [
+        "react-native-google-mobile-ads",
+        {
+          "androidAppId": "ca-app-pub-7294356781694753~9807911091",
+          "iosAppId": "ca-app-pub-7294356781694753~9807911091",
+          "delayAppMeasurementInit": false
+        }
       ]
     ],
     "extra": {

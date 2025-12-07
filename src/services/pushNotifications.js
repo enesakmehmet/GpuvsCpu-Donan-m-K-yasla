@@ -65,7 +65,7 @@ export async function registerForPushNotificationsAsync() {
     // Expo Push Token al
     try {
         const tokenData = await Notifications.getExpoPushTokenAsync({
-            projectId: undefined, // EAS Build kullanmıyorsanız undefined bırakın
+            projectId: '8622fb10-e76e-4545-848d-066e29256b4a', // EAS Project ID
         });
         token = tokenData.data;
         console.log('Expo Push Token:', token);

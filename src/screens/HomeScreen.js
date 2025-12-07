@@ -7,6 +7,7 @@ import { SIZES } from '../constants/theme';
 import { useTheme } from '../context/ThemeContext';
 import { GradientCard } from '../components';
 import { getNotifications } from '../services/api';
+import AdBanner from '../components/AdBanner';
 
 function createStyles(colors) {
     return StyleSheet.create({
@@ -354,13 +355,18 @@ const HomeScreen = ({ navigation }) => {
                     onPress={() => navigation.navigate('RecommendedSystems')}
                 />
 
-                {/* Ad Placeholder */}
-                <LinearGradient
-                    colors={theme === 'dark' ? [colors.surface, colors.surfaceLight || '#252525'] : ['#E5E5E5', '#FFFFFF']}
-                    style={styles.adContainer}
-                >
-                    <Text style={styles.adText}>Reklam alanı (geçici olarak devre dışı)</Text>
-                </LinearGradient>
+                <GradientCard
+                    title="Benchmark Sıralaması"
+                    subtitle="En güçlü GPU ve CPU'lar"
+                    icon="trophy"
+                    gradientColors={['#F59E0B', '#D97706']}
+                    onPress={() => navigation.navigate('BenchmarkRankings')}
+                />
+
+                {/* Advertisement Banner */}
+                <View style={styles.adContainer}>
+                    <AdBanner />
+                </View>
 
                 {/* Footer */}
                 <View style={styles.footer}>
