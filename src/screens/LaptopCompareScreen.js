@@ -47,7 +47,7 @@ const LaptopCompareScreen = ({ navigation }) => {
         { id: 976, brand: 'MSI', model: 'Creator Z17 RTX4080', slug: 'm14', gpuWatt: 140, screenSize: '17"', screenRes: '4K', screenHz: 120, panelType: 'Mini-LED', ram: '64GB', storage: '2TB', muxSwitch: true, gpu: { model: 'RTX 4080' }, cpu: { model: 'i9-13950HX' }, scores: { overall: 96 } },
         { id: 977, brand: 'MSI', model: 'Prestige 16 Evo RTX4060', slug: 'm15', gpuWatt: 65, screenSize: '16"', screenRes: 'QHD+', screenHz: 165, panelType: 'IPS', ram: '32GB', storage: '1TB', muxSwitch: false, gpu: { model: 'RTX 4060' }, cpu: { model: 'i7-13700H' }, scores: { overall: 80 } },
 
-        // ASUS - 12 Model
+        // ASUS - 22 Model (TUF Serisi Genişletildi!)
         { id: 992, brand: 'ASUS', model: 'TUF Gaming A15 RTX4060', slug: 'a1', gpuWatt: 140, screenSize: '15.6"', screenRes: 'FHD', screenHz: 144, panelType: 'IPS', ram: '16GB', storage: '512GB', muxSwitch: true, gpu: { model: 'RTX 4060' }, cpu: { model: 'Ryzen 7 7735HS' }, scores: { overall: 82 } },
         { id: 810, brand: 'ASUS', model: 'ROG Strix Scar 18 RTX4090', slug: 'a2', gpuWatt: 175, screenSize: '18"', screenRes: 'QHD+', screenHz: 240, panelType: 'Nebula', ram: '32GB', storage: '2TB', muxSwitch: true, gpu: { model: 'RTX 4090' }, cpu: { model: 'i9-13980HX' }, scores: { overall: 98 } },
         { id: 999, brand: 'ASUS', model: 'ROG Strix G16 RTX4060', slug: 'a3', gpuWatt: 140, screenSize: '16"', screenRes: 'FHD+', screenHz: 165, panelType: 'IPS', ram: '16GB', storage: '1TB', muxSwitch: true, gpu: { model: 'RTX 4060' }, cpu: { model: 'i7-13650HX' }, scores: { overall: 86 } },
@@ -60,8 +60,18 @@ const LaptopCompareScreen = ({ navigation }) => {
         { id: 885, brand: 'ASUS', model: 'Vivobook Pro 16X RTX4060', slug: 'a10', gpuWatt: 90, screenSize: '16"', screenRes: '4K', screenHz: 120, panelType: 'OLED', ram: '32GB', storage: '1TB', muxSwitch: false, gpu: { model: 'RTX 4060' }, cpu: { model: 'i9-13900H' }, scores: { overall: 82 } },
         { id: 886, brand: 'ASUS', model: 'ROG Zephyrus Duo 16 RTX4090', slug: 'a11', gpuWatt: 165, screenSize: '16"', screenRes: 'QHD+', screenHz: 165, panelType: 'Mini-LED', ram: '64GB', storage: '4TB', muxSwitch: true, gpu: { model: 'RTX 4090' }, cpu: { model: 'Ryzen 9 7945HX' }, scores: { overall: 97 } },
         { id: 887, brand: 'ASUS', model: 'TUF Gaming A17 RTX4070', slug: 'a12', gpuWatt: 140, screenSize: '17.3"', screenRes: 'FHD', screenHz: 144, panelType: 'IPS', ram: '16GB', storage: '1TB', muxSwitch: true, gpu: { model: 'RTX 4070' }, cpu: { model: 'Ryzen 7 7840HS' }, scores: { overall: 85 } },
+        { id: 2810, brand: 'ASUS', model: 'TUF Gaming A15 RTX4070', slug: 'a18', gpuWatt: 140, screenSize: '15.6"', screenRes: 'QHD', screenHz: 165, panelType: 'IPS', ram: '16GB', storage: '1TB', muxSwitch: true, gpu: { model: 'RTX 4070' }, cpu: { model: 'Ryzen 9 7940HS' }, scores: { overall: 87 } },
+        { id: 2811, brand: 'ASUS', model: 'TUF Gaming F17 RTX4060', slug: 'a19', gpuWatt: 140, screenSize: '17.3"', screenRes: 'FHD', screenHz: 144, panelType: 'IPS', ram: '16GB', storage: '512GB', muxSwitch: true, gpu: { model: 'RTX 4060' }, cpu: { model: 'i7-13700H' }, scores: { overall: 82 } },
+        { id: 2812, brand: 'ASUS', model: 'TUF Gaming A17 RTX4080', slug: 'a20', gpuWatt: 175, screenSize: '17.3"', screenRes: 'QHD', screenHz: 165, panelType: 'IPS', ram: '32GB', storage: '2TB', muxSwitch: true, gpu: { model: 'RTX 4080' }, cpu: { model: 'Ryzen 9 7945HX' }, scores: { overall: 93 } },
+        { id: 2813, brand: 'ASUS', model: 'TUF Gaming F15 RTX4060', slug: 'a21', gpuWatt: 120, screenSize: '15.6"', screenRes: 'FHD', screenHz: 144, panelType: 'IPS', ram: '16GB', storage: '1TB', muxSwitch: true, gpu: { model: 'RTX 4060' }, cpu: { model: 'i7-13620H' }, scores: { overall: 80 } },
+        { id: 2814, brand: 'ASUS', model: 'TUF Dash F15 RTX4060', slug: 'a22', gpuWatt: 95, screenSize: '15.6"', screenRes: 'FHD', screenHz: 144, panelType: 'IPS', ram: '16GB', storage: '512GB', muxSwitch: false, gpu: { model: 'RTX 4060' }, cpu: { model: 'i7-13650H' }, scores: { overall: 78 } },
+        { id: 2815, brand: 'ASUS', model: 'TUF Gaming A15 RTX4050', slug: 'a23', gpuWatt: 105, screenSize: '15.6"', screenRes: 'FHD', screenHz: 144, panelType: 'IPS', ram: '16GB', storage: '512GB', muxSwitch: true, gpu: { model: 'RTX 4050' }, cpu: { model: 'Ryzen 7 7735HS' }, scores: { overall: 75 } },
+        { id: 2816, brand: 'ASUS', model: 'TUF Gaming F17 RTX4070', slug: 'a24', gpuWatt: 140, screenSize: '17.3"', screenRes: 'FHD', screenHz: 144, panelType: 'IPS', ram: '32GB', storage: '1TB', muxSwitch: true, gpu: { model: 'RTX 4070' }, cpu: { model: 'i9-13900H' }, scores: { overall: 88 } },
+        { id: 2817, brand: 'ASUS', model: 'TUF Gaming A17 RTX4060', slug: 'a25', gpuWatt: 130, screenSize: '17.3"', screenRes: 'FHD', screenHz: 144, panelType: 'IPS', ram: '16GB', storage: '1TB', muxSwitch: true, gpu: { model: 'RTX 4060' }, cpu: { model: 'Ryzen 7 7840HS' }, scores: { overall: 83 } },
+        { id: 2818, brand: 'ASUS', model: 'TUF Gaming F15 RTX4070', slug: 'a26', gpuWatt: 140, screenSize: '15.6"', screenRes: 'QHD', screenHz: 165, panelType: 'IPS', ram: '32GB', storage: '1TB', muxSwitch: true, gpu: { model: 'RTX 4070' }, cpu: { model: 'i7-13700HX' }, scores: { overall: 89 } },
+        { id: 2819, brand: 'ASUS', model: 'TUF Gaming A15 RTX4080', slug: 'a27', gpuWatt: 165, screenSize: '15.6"', screenRes: 'QHD', screenHz: 240, panelType: 'IPS', ram: '32GB', storage: '2TB', muxSwitch: true, gpu: { model: 'RTX 4080' }, cpu: { model: 'Ryzen 9 7945HX' }, scores: { overall: 94 } },
 
-        // MONSTER - 8 Model
+        // MONSTER - 20 Model (Genişletildi!)
         { id: 993, brand: 'Monster', model: 'Tulpar T7 V20.6 RTX4060', slug: 'mo1', gpuWatt: 140, screenSize: '17.3"', screenRes: 'FHD', screenHz: 144, panelType: 'IPS', ram: '32GB', storage: '1TB', muxSwitch: true, gpu: { model: 'RTX 4060' }, cpu: { model: 'i7-13700H' }, scores: { overall: 84 } },
         { id: 820, brand: 'Monster', model: 'Semruk S9 V3.1 RTX4090', slug: 'mo2', gpuWatt: 175, screenSize: '17"', screenRes: 'QHD', screenHz: 240, panelType: 'IPS', ram: '64GB', storage: '4TB', muxSwitch: true, gpu: { model: 'RTX 4090' }, cpu: { model: 'i9-13980HX' }, scores: { overall: 97 } },
         { id: 821, brand: 'Monster', model: 'Abra A5 V20.4 RTX4050', slug: 'mo3', gpuWatt: 105, screenSize: '15.6"', screenRes: 'FHD', screenHz: 144, panelType: 'IPS', ram: '16GB', storage: '500GB', muxSwitch: true, gpu: { model: 'RTX 4050' }, cpu: { model: 'i5-12450H' }, scores: { overall: 72 } },
@@ -70,6 +80,18 @@ const LaptopCompareScreen = ({ navigation }) => {
         { id: 922, brand: 'Monster', model: 'Abra A7 V13.4 RTX4060', slug: 'mo6', gpuWatt: 120, screenSize: '15.6"', screenRes: 'FHD', screenHz: 144, panelType: 'IPS', ram: '16GB', storage: '1TB', muxSwitch: true, gpu: { model: 'RTX 4060' }, cpu: { model: 'i7-12700H' }, scores: { overall: 79 } },
         { id: 923, brand: 'Monster', model: 'Tulpar T9 V4.1 RTX4080', slug: 'mo7', gpuWatt: 165, screenSize: '17.3"', screenRes: 'QHD', screenHz: 240, panelType: 'IPS', ram: '32GB', storage: '2TB', muxSwitch: true, gpu: { model: 'RTX 4080' }, cpu: { model: 'i9-13900HX' }, scores: { overall: 94 } },
         { id: 924, brand: 'Monster', model: 'Abra A5 V22.1 RTX3050', slug: 'mo8', gpuWatt: 75, screenSize: '15.6"', screenRes: 'FHD', screenHz: 120, panelType: 'IPS', ram: '16GB', storage: '512GB', muxSwitch: false, gpu: { model: 'RTX 3050' }, cpu: { model: 'i5-11400H' }, scores: { overall: 68 } },
+        { id: 2920, brand: 'Monster', model: 'Tulpar T7 V21.2 RTX4070', slug: 'mo13', gpuWatt: 140, screenSize: '17.3"', screenRes: 'QHD', screenHz: 165, panelType: 'IPS', ram: '32GB', storage: '1TB', muxSwitch: true, gpu: { model: 'RTX 4070' }, cpu: { model: 'i7-13700HX' }, scores: { overall: 90 } },
+        { id: 2921, brand: 'Monster', model: 'Abra A9 V7.1 RTX4070', slug: 'mo14', gpuWatt: 140, screenSize: '15.6"', screenRes: 'FHD', screenHz: 144, panelType: 'IPS', ram: '32GB', storage: '1TB', muxSwitch: true, gpu: { model: 'RTX 4070' }, cpu: { model: 'i9-13900H' }, scores: { overall: 87 } },
+        { id: 2922, brand: 'Monster', model: 'Semruk S7 V4.2 RTX4080', slug: 'mo15', gpuWatt: 165, screenSize: '17"', screenRes: 'QHD', screenHz: 240, panelType: 'IPS', ram: '32GB', storage: '2TB', muxSwitch: true, gpu: { model: 'RTX 4080' }, cpu: { model: 'i9-13900HX' }, scores: { overall: 95 } },
+        { id: 2923, brand: 'Monster', model: 'Huma H5 V6.1 RTX4060', slug: 'mo16', gpuWatt: 130, screenSize: '15.6"', screenRes: 'FHD', screenHz: 144, panelType: 'IPS', ram: '16GB', storage: '1TB', muxSwitch: true, gpu: { model: 'RTX 4060' }, cpu: { model: 'i7-13700H' }, scores: { overall: 83 } },
+        { id: 2924, brand: 'Monster', model: 'Tulpar T5 V24.1 RTX4050', slug: 'mo17', gpuWatt: 95, screenSize: '15.6"', screenRes: 'FHD', screenHz: 144, panelType: 'IPS', ram: '16GB', storage: '512GB', muxSwitch: true, gpu: { model: 'RTX 4050' }, cpu: { model: 'i5-13420H' }, scores: { overall: 74 } },
+        { id: 2925, brand: 'Monster', model: 'Abra A7 V14.3 RTX4070', slug: 'mo18', gpuWatt: 140, screenSize: '15.6"', screenRes: 'QHD', screenHz: 165, panelType: 'IPS', ram: '32GB', storage: '1TB', muxSwitch: true, gpu: { model: 'RTX 4070' }, cpu: { model: 'i7-13700H' }, scores: { overall: 86 } },
+        { id: 2926, brand: 'Monster', model: 'Tulpar T9 V5.2 RTX4090', slug: 'mo19', gpuWatt: 175, screenSize: '17.3"', screenRes: 'QHD', screenHz: 240, panelType: 'IPS', ram: '64GB', storage: '4TB', muxSwitch: true, gpu: { model: 'RTX 4090' }, cpu: { model: 'i9-13980HX' }, scores: { overall: 98 } },
+        { id: 2927, brand: 'Monster', model: 'Huma H9 V2.1 RTX4080', slug: 'mo20', gpuWatt: 165, screenSize: '17"', screenRes: 'QHD', screenHz: 165, panelType: 'IPS', ram: '32GB', storage: '2TB', muxSwitch: true, gpu: { model: 'RTX 4080' }, cpu: { model: 'i9-13950HX' }, scores: { overall: 93 } },
+        { id: 2928, brand: 'Monster', model: 'Abra A5 V23.2 RTX4060', slug: 'mo21', gpuWatt: 105, screenSize: '15.6"', screenRes: 'FHD', screenHz: 144, panelType: 'IPS', ram: '16GB', storage: '512GB', muxSwitch: true, gpu: { model: 'RTX 4060' }, cpu: { model: 'i7-12700H' }, scores: { overall: 77 } },
+        { id: 2929, brand: 'Monster', model: 'Semruk S5 V3.4 RTX4070', slug: 'mo22', gpuWatt: 140, screenSize: '15.6"', screenRes: 'FHD', screenHz: 144, panelType: 'IPS', ram: '16GB', storage: '1TB', muxSwitch: true, gpu: { model: 'RTX 4070' }, cpu: { model: 'i7-13700H' }, scores: { overall: 85 } },
+        { id: 2930, brand: 'Monster', model: 'Tulpar T7 V22.1 RTX4080', slug: 'mo23', gpuWatt: 165, screenSize: '17.3"', screenRes: 'QHD', screenHz: 240, panelType: 'IPS', ram: '32GB', storage: '2TB', muxSwitch: true, gpu: { model: 'RTX 4080' }, cpu: { model: 'i9-13900HX' }, scores: { overall: 96 } },
+        { id: 2931, brand: 'Monster', model: 'Abra A9 V8.1 RTX4050', slug: 'mo24', gpuWatt: 95, screenSize: '15.6"', screenRes: 'FHD', screenHz: 144, panelType: 'IPS', ram: '16GB', storage: '512GB', muxSwitch: true, gpu: { model: 'RTX 4050' }, cpu: { model: 'i5-12450H' }, scores: { overall: 71 } },
 
         // LENOVO - 7 Model
         { id: 996, brand: 'Lenovo', model: 'Legion Pro 5 RTX4070', slug: 'l1', gpuWatt: 140, screenSize: '16"', screenRes: 'WQXGA', screenHz: 165, panelType: 'IPS', ram: '32GB', storage: '1TB', muxSwitch: true, gpu: { model: 'RTX 4070' }, cpu: { model: 'i9-13900HX' }, scores: { overall: 94 } },
@@ -386,6 +408,24 @@ const LaptopCompareScreen = ({ navigation }) => {
         modalClose: {
             padding: 4,
         },
+        disclaimerContainer: {
+            flexDirection: 'row',
+            alignItems: 'center',
+            backgroundColor: colors.surface || colors.card,
+            padding: 12,
+            marginHorizontal: 16,
+            marginTop: 12,
+            marginBottom: 8,
+            borderRadius: 8,
+            borderLeftWidth: 3,
+            borderLeftColor: colors.primary,
+        },
+        disclaimerText: {
+            flex: 1,
+            color: colors.textSecondary,
+            fontSize: 12,
+            lineHeight: 18,
+        },
         laptopItem: {
             padding: SIZES.padding,
             borderBottomWidth: 1,
@@ -515,6 +555,15 @@ const LaptopCompareScreen = ({ navigation }) => {
                             <MaterialCommunityIcons name="close" size={24} color={colors.text} />
                         </TouchableOpacity>
                     </View>
+
+                    {/* Bilgilendirme */}
+                    <View style={styles.disclaimerContainer}>
+                        <MaterialCommunityIcons name="information-outline" size={18} color={colors.primary} style={{ marginRight: 8 }} />
+                        <Text style={styles.disclaimerText}>
+                            Aradığınız model listede olmayabilir. Veritabanımızı her ay güncel modellerle genişletmeye çalışıyoruz.
+                        </Text>
+                    </View>
+
                     {/* Marka Filtreleme */}
                     <View style={{ height: 50, marginBottom: 10 }}>
                         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, alignItems: 'center' }}>
