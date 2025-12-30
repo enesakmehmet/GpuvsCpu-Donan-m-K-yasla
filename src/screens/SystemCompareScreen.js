@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Modal, FlatList, ActivityIndicator } from 'react-native';
+import React, { useState, useEffect, useMemo } from 'react';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Modal, FlatList, ActivityIndicator, TextInput, KeyboardAvoidingView, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { COLORS, SIZES } from '../constants/theme';
@@ -8,17 +8,26 @@ import { getCPUs, getGPUs, compareSystem } from '../services/api';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 import { useTheme } from '../context/ThemeContext';
 
-const SelectionButton = ({ label, selectedItem, onPress, placeholder, icon, colors }) => (
+const SelectionButton = ({ label, selectedItem, onPress, onClear, placeholder, icon, colors }) => (
     <TouchableOpacity style={[styles.selectButton, { backgroundColor: colors.surface, borderColor: colors.border }]} onPress={onPress}>
         <View style={styles.selectHeader}>
             <MaterialCommunityIcons name={icon} size={20} color={colors.primary} />
             <Text style={[styles.selectLabel, { color: colors.textSecondary }]}>{label}</Text>
         </View>
         <View style={styles.selectContent}>
-            <Text style={[styles.selectValue, { color: selectedItem ? colors.text : colors.textSecondary }]}>
+            <Text style={[styles.selectValue, { color: selectedItem ? colors.text : colors.textSecondary, flex: 1 }]}>
                 {selectedItem ? selectedItem.model : placeholder}
             </Text>
-            <MaterialCommunityIcons name="chevron-down" size={24} color={colors.textSecondary} />
+            {selectedItem ? (
+                <TouchableOpacity onPress={(e) => {
+                    e.stopPropagation();
+                    onClear();
+                }} style={{ padding: 4 }}>
+                    <MaterialCommunityIcons name="close-circle" size={20} color={colors.textSecondary} />
+                </TouchableOpacity>
+            ) : (
+                <MaterialCommunityIcons name="chevron-down" size={24} color={colors.textSecondary} />
+            )}
         </View>
     </TouchableOpacity>
 );
@@ -54,29 +63,59 @@ const SystemCompareScreen = ({ navigation }) => {
     const [gpuBrandFilter, setGpuBrandFilter] = useState('ALL');
     const [gpuMinVram, setGpuMinVram] = useState(null);
     const [gpuMinYear, setGpuMinYear] = useState(null);
+    const [searchQuery, setSearchQuery] = useState('');
+
+    // Filtrelenmiş CPU listesi (filtre + arama)
+    const filteredCpus = useMemo(() => {
+        let result = cpus.filter((cpu) => {
+            if (cpuCoreFilter && (cpu.cores || 0) < cpuCoreFilter) return false;
+            if (cpuSocketFilter && cpu.socket !== cpuSocketFilter) return false;
+            if (cpuTdpFilter === 'LOW' && (cpu.tdp || 999) > 65) return false;
+            if (cpuTdpFilter === 'MID' && (cpu.tdp || 999) > 105) return false;
+            return true;
+        });
+
+        if (searchQuery.trim()) {
+            const query = searchQuery.toLowerCase();
+            result = result.filter(cpu =>
+                cpu.model?.toLowerCase().includes(query) ||
+                cpu.brand?.toLowerCase().includes(query)
+            );
+        }
+
+        return result;
+    }, [cpus, cpuCoreFilter, cpuSocketFilter, cpuTdpFilter, searchQuery]);
+
+    // Filtrelenmiş GPU listesi (filtre + arama)
+    const filteredGpus = useMemo(() => {
+        let result = gpus.filter((gpu) => {
+            if (gpuBrandFilter !== 'ALL' && gpu.brand !== gpuBrandFilter) return false;
+            if (gpuMinVram && (gpu.vramGB || 0) < gpuMinVram) return false;
+            if (gpuMinYear && (gpu.releaseYear || 0) < gpuMinYear) return false;
+            return true;
+        });
+
+        if (searchQuery.trim()) {
+            const query = searchQuery.toLowerCase();
+            result = result.filter(gpu =>
+                gpu.model?.toLowerCase().includes(query) ||
+                gpu.brand?.toLowerCase().includes(query)
+            );
+        }
+
+        return result;
+    }, [gpus, gpuBrandFilter, gpuMinVram, gpuMinYear, searchQuery]);
 
     useEffect(() => {
         loadData();
     }, []);
 
-    // Çözünürlük değiştiğinde, seçimler varsa analizi otomatik güncelle
+    // Çözünürlük değiştiğinde sonucu sıfırla (kullanıcı tekrar butona basmalı)
     useEffect(() => {
-        if (!selectedCPU || !selectedGPU) return;
-
-        const runCompare = async () => {
-            setLoading(true);
-            try {
-                const data = await compareSystem(selectedCPU.slug, selectedGPU.slug, resolution);
-                setResult(data);
-            } catch (error) {
-                console.error(error);
-            } finally {
-                setLoading(false);
-            }
-        };
-
-        runCompare();
-    }, [resolution, selectedCPU, selectedGPU]);
+        if (result) {
+            setResult(null);
+        }
+    }, [resolution]);
 
     const loadData = async () => {
         try {
@@ -125,6 +164,7 @@ const SystemCompareScreen = ({ navigation }) => {
 
     const openSelectionModal = (type) => {
         setSelectingType(type);
+        setSearchQuery(''); // Arama sıfırla
         setModalVisible(true);
     };
 
@@ -139,63 +179,115 @@ const SystemCompareScreen = ({ navigation }) => {
         if (!result) return null;
 
         const { bottleneck } = result;
-        const isBalanced = bottleneck.balanced;
         const percentage = Math.abs(bottleneck.percentage);
+        const isCpuBottleneck = bottleneck.limitingFactor === 'cpu' || bottleneck.percentage > 0;
+        const severity = bottleneck.severity || 'none';
 
+        // Yeni API'den gelen detaylar
+        const cpuUtilization = bottleneck.details?.cpuUtilization || 100;
+        const gpuUtilization = bottleneck.details?.gpuUtilization || 100;
+        const efficiencyScore = bottleneck.details?.efficiencyScore || (100 - percentage);
+
+        // Şiddet bazlı renk ve emoji belirleme
         let color = colors.success;
-        if (percentage > 15) color = colors.warning;
-        if (percentage > 30) color = colors.error;
+        let statusEmoji = '✅';
+        let statusText = 'Mükemmel Denge';
+
+        if (severity === 'mild' || (percentage > 5 && percentage <= 15)) {
+            color = '#F59E0B'; // Amber
+            statusEmoji = '⚠️';
+            statusText = isCpuBottleneck ? 'Hafif CPU Darboğazı' : 'Hafif GPU Darboğazı';
+        } else if (severity === 'moderate' || (percentage > 15 && percentage <= 30)) {
+            color = colors.warning;
+            statusEmoji = '🟠';
+            statusText = isCpuBottleneck ? 'Orta CPU Darboğazı' : 'Orta GPU Darboğazı';
+        } else if (severity === 'severe' || percentage > 30) {
+            color = colors.error;
+            statusEmoji = '🔴';
+            statusText = isCpuBottleneck ? 'Ciddi CPU Darboğazı' : 'Ciddi GPU Darboğazı';
+        }
 
         return (
             <View style={[styles.resultContainer, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-                <Text style={[styles.sectionTitle, { color: colors.text }]}>Darboğaz Analizi ({resolution})</Text>
+                <Text style={[styles.sectionTitle, { color: colors.text }]}>🔍 Darboğaz Analizi ({resolution})</Text>
 
-                <View style={[styles.percentageContainer, { borderColor: color, backgroundColor: colors.background }]}>
-                    <Text style={[styles.percentageText, { color: color }]}>{percentage}%</Text>
-                    <Text style={[styles.percentageLabel, { color: colors.textSecondary }]}>Darboğaz</Text>
-                </View>
-
-                <View style={[styles.analysisBox, { backgroundColor: color + '20', borderColor: color }]}>
-                    <MaterialCommunityIcons
-                        name={isBalanced ? "check-circle" : "alert-circle"}
-                        size={24}
-                        color={color}
-                        style={{ marginBottom: 8 }}
-                    />
-                    <Text style={[styles.analysisText, { color: colors.text }]}>
-                        {bottleneck.analysis}
-                    </Text>
-                </View>
-
-                <View style={[styles.detailContainer, { backgroundColor: colors.surfaceLight, borderColor: colors.border }]}>
-                    <Text style={[styles.detailTitle, { color: colors.text }]}>Skorlar</Text>
-                    <View style={[styles.scoreRow, { borderBottomColor: colors.border }]}>
-                        <Text style={[styles.scoreLabel, { color: colors.textSecondary }]}>CPU Skoru:</Text>
-                        <Text style={[styles.scoreValue, { color: colors.text }]}>{result.cpu.score.toFixed(0)}</Text>
+                {/* Animated Ring */}
+                <View style={styles.ringContainer}>
+                    <View style={[styles.outerRing, { borderColor: color + '30' }]}>
+                        <View style={[styles.innerRing, { borderColor: color, borderLeftColor: 'transparent', transform: [{ rotate: `${percentage * 3.6}deg` }] }]} />
+                        <View style={[styles.ringCenter, { backgroundColor: colors.surface }]}>
+                            <Text style={[styles.ringPercentage, { color: color }]}>{percentage}%</Text>
+                            <Text style={[styles.ringLabel, { color: colors.textSecondary }]}>Darboğaz</Text>
+                        </View>
                     </View>
-                    <View style={styles.scoreRow}>
-                        <Text style={[styles.scoreLabel, { color: colors.textSecondary }]}>GPU Skoru:</Text>
-                        <Text style={[styles.scoreValue, { color: colors.text }]}>{result.gpu.score.toFixed(0)}</Text>
+                </View>
+
+                {/* Status Badge */}
+                <View style={[styles.statusBadge, { backgroundColor: color + '20', borderColor: color }]}>
+                    <Text style={styles.statusEmoji}>{statusEmoji}</Text>
+                    <Text style={[styles.statusText, { color: color }]}>{statusText}</Text>
+                </View>
+
+                {/* Utilization Bars - Yeni! */}
+                <View style={[styles.utilizationContainer, { backgroundColor: colors.background, borderColor: colors.border }]}>
+                    <Text style={[styles.utilizationTitle, { color: colors.text }]}>📊 Bileşen Kullanımı</Text>
+
+                    <View style={styles.utilizationRow}>
+                        <Text style={[styles.utilizationLabel, { color: colors.textSecondary }]}>🖥️ CPU</Text>
+                        <View style={styles.utilizationBarContainer}>
+                            <View style={[styles.utilizationBar, { width: `${cpuUtilization}%`, backgroundColor: cpuUtilization === 100 && isCpuBottleneck ? colors.error : colors.primary }]} />
+                        </View>
+                        <Text style={[styles.utilizationValue, { color: cpuUtilization === 100 && isCpuBottleneck ? colors.error : colors.text }]}>{cpuUtilization}%</Text>
+                    </View>
+
+                    <View style={styles.utilizationRow}>
+                        <Text style={[styles.utilizationLabel, { color: colors.textSecondary }]}>🎮 GPU</Text>
+                        <View style={styles.utilizationBarContainer}>
+                            <View style={[styles.utilizationBar, { width: `${gpuUtilization}%`, backgroundColor: gpuUtilization === 100 && !isCpuBottleneck && percentage > 5 ? colors.error : colors.success }]} />
+                        </View>
+                        <Text style={[styles.utilizationValue, { color: gpuUtilization === 100 && !isCpuBottleneck && percentage > 5 ? colors.error : colors.text }]}>{gpuUtilization}%</Text>
+                    </View>
+
+                    <View style={[styles.efficiencyRow, { borderTopColor: colors.border }]}>
+                        <Text style={[styles.efficiencyLabel, { color: colors.textSecondary }]}>⚡ Sistem Verimliliği</Text>
+                        <Text style={[styles.efficiencyValue, { color: efficiencyScore >= 90 ? colors.success : efficiencyScore >= 70 ? colors.warning : colors.error }]}>{efficiencyScore}%</Text>
+                    </View>
+                </View>
+
+                {/* Analysis Box - API'den gelen öneri */}
+                <View style={[styles.analysisBox, { backgroundColor: colors.background, borderColor: colors.border }]}>
+                    <View style={styles.analysisRow}>
+                        <Text style={styles.analysisIcon}>💡</Text>
+                        <View style={styles.analysisContent}>
+                            <Text style={[styles.analysisTitle, { color: colors.text }]}>Öneri</Text>
+                            <Text style={[styles.analysisText, { color: colors.textSecondary }]}>{bottleneck.analysis}</Text>
+                        </View>
+                    </View>
+                </View>
+
+                {/* Score Comparison */}
+                <View style={[styles.detailContainer, { backgroundColor: colors.surfaceLight, borderColor: colors.border }]}>
+                    <Text style={[styles.detailTitle, { color: colors.text }]}>📈 Performans Skorları</Text>
+
+                    <View style={styles.scoreCompare}>
+                        <View style={styles.scoreItem}>
+                            <Text style={styles.scoreEmoji}>🖥️</Text>
+                            <Text style={[styles.scoreLabel, { color: colors.textSecondary }]}>CPU</Text>
+                            <Text style={[styles.scoreValue, { color: isCpuBottleneck && percentage > 5 ? colors.error : colors.text }]}>{result.cpu.score.toFixed(0)}</Text>
+                        </View>
+                        <View style={[styles.scoreDivider, { backgroundColor: colors.border }]} />
+                        <View style={styles.scoreItem}>
+                            <Text style={styles.scoreEmoji}>🎮</Text>
+                            <Text style={[styles.scoreLabel, { color: colors.textSecondary }]}>GPU</Text>
+                            <Text style={[styles.scoreValue, { color: !isCpuBottleneck && percentage > 5 ? colors.error : colors.text }]}>{result.gpu.score.toFixed(0)}</Text>
+                        </View>
                     </View>
                 </View>
             </View>
         );
     };
 
-    const filteredCpus = cpus.filter((cpu) => {
-        if (cpuCoreFilter && (cpu.cores || 0) < cpuCoreFilter) return false;
-        if (cpuSocketFilter && cpu.socket !== cpuSocketFilter) return false;
-        if (cpuTdpFilter === 'LOW' && (cpu.tdp || 999) > 65) return false;
-        if (cpuTdpFilter === 'MID' && (cpu.tdp || 999) > 105) return false;
-        return true;
-    });
-
-    const filteredGpus = gpus.filter((gpu) => {
-        if (gpuBrandFilter !== 'ALL' && gpu.brand !== gpuBrandFilter) return false;
-        if (gpuMinVram && (gpu.vramGB || 0) < gpuMinVram) return false;
-        if (gpuMinYear && (gpu.releaseYear || 0) < gpuMinYear) return false;
-        return true;
-    });
+    // filteredCpus ve filteredGpus artık useMemo ile yukarıda tanımlı
 
     return (
         <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
@@ -222,6 +314,10 @@ const SystemCompareScreen = ({ navigation }) => {
                         placeholder="İşlemci Seçiniz..."
                         icon="cpu-64-bit"
                         onPress={() => openSelectionModal('cpu')}
+                        onClear={() => {
+                            setSelectedCPU(null);
+                            setResult(null);
+                        }}
                         colors={colors}
                     />
 
@@ -233,6 +329,10 @@ const SystemCompareScreen = ({ navigation }) => {
                         placeholder="Ekran Kartı Seçiniz..."
                         icon="expansion-card"
                         onPress={() => openSelectionModal('gpu')}
+                        onClear={() => {
+                            setSelectedGPU(null);
+                            setResult(null);
+                        }}
                         colors={colors}
                     />
                 </View>
@@ -278,63 +378,81 @@ const SystemCompareScreen = ({ navigation }) => {
 
             {/* Selection Modal */}
             <Modal visible={modalVisible} animationType="slide" transparent={true}>
-                <View style={styles.modalContainer}>
-                    <View style={styles.modalContent}>
-                        <View style={styles.modalHeader}>
-                            <Text style={styles.modalTitle}>
-                                {selectingType === 'cpu' ? 'İşlemci Seç' : 'Ekran Kartı Seç'}
-                            </Text>
+                <KeyboardAvoidingView
+                    behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+                    style={styles.modalContainer}
+                >
+                    <View style={[styles.modalContent, { backgroundColor: colors.surface }]}>
+                        <View style={[styles.modalHeader, { borderBottomColor: colors.border }]}>
+                            <View>
+                                <Text style={[styles.modalTitle, { color: colors.text }]}>
+                                    {selectingType === 'cpu' ? 'İşlemci Seç' : 'Ekran Kartı Seç'}
+                                </Text>
+                                <Text style={[styles.modalSubtitle, { color: colors.textSecondary }]}>
+                                    {selectingType === 'cpu' ? filteredCpus.length : filteredGpus.length} / {selectingType === 'cpu' ? cpus.length : gpus.length}
+                                </Text>
+                            </View>
                             <TouchableOpacity onPress={() => setModalVisible(false)}>
-                                <MaterialCommunityIcons name="close" size={24} color={COLORS.text} />
+                                <MaterialCommunityIcons name="close" size={24} color={colors.text} />
                             </TouchableOpacity>
                         </View>
 
+                        {/* Arama Kutusu */}
+                        <View style={[styles.searchContainer, { backgroundColor: colors.background, borderColor: colors.border }]}>
+                            <MaterialCommunityIcons name="magnify" size={22} color={colors.textSecondary} />
+                            <TextInput
+                                style={[styles.searchInput, { color: colors.text }]}
+                                placeholder={selectingType === 'cpu' ? "İşlemci ara... (örn: Ryzen, i7)" : "GPU ara... (örn: RTX, RX)"}
+                                placeholderTextColor={colors.textSecondary}
+                                value={searchQuery}
+                                onChangeText={setSearchQuery}
+                                autoCapitalize="none"
+                                autoCorrect={false}
+                            />
+                            {searchQuery.length > 0 && (
+                                <TouchableOpacity onPress={() => setSearchQuery('')}>
+                                    <MaterialCommunityIcons name="close-circle" size={20} color={colors.textSecondary} />
+                                </TouchableOpacity>
+                            )}
+                        </View>
+
                         {selectingType === 'cpu' ? (
-                            <View style={styles.filterContainer}>
-                                <Text style={styles.filterGroupLabel}>Çekirdek Sayısı</Text>
+                            <View style={[styles.filterContainer, { borderBottomColor: colors.border }]}>
+                                <Text style={[styles.filterGroupLabel, { color: colors.textSecondary }]}>Çekirdek Sayısı</Text>
                                 <View style={styles.filterChipsRow}>
                                     <TouchableOpacity
-                                        style={[styles.filterChip, !cpuCoreFilter && styles.filterChipActive]}
+                                        style={[styles.filterChip, { borderColor: colors.border, backgroundColor: colors.background }, !cpuCoreFilter && { backgroundColor: colors.primary, borderColor: colors.primary }]}
                                         onPress={() => setCpuCoreFilter(null)}
                                     >
-                                        <Text style={[styles.filterChipText, !cpuCoreFilter && styles.filterChipTextActive]}>Hepsi</Text>
+                                        <Text style={[styles.filterChipText, { color: colors.textSecondary }, !cpuCoreFilter && { color: '#FFF' }]}>Hepsi</Text>
                                     </TouchableOpacity>
-                                    <TouchableOpacity
-                                        style={[styles.filterChip, cpuCoreFilter === 4 && styles.filterChipActive]}
-                                        onPress={() => setCpuCoreFilter(4)}
-                                    >
-                                        <Text style={[styles.filterChipText, cpuCoreFilter === 4 && styles.filterChipTextActive]}>4+</Text>
-                                    </TouchableOpacity>
-                                    <TouchableOpacity
-                                        style={[styles.filterChip, cpuCoreFilter === 6 && styles.filterChipActive]}
-                                        onPress={() => setCpuCoreFilter(6)}
-                                    >
-                                        <Text style={[styles.filterChipText, cpuCoreFilter === 6 && styles.filterChipTextActive]}>6+</Text>
-                                    </TouchableOpacity>
-                                    <TouchableOpacity
-                                        style={[styles.filterChip, cpuCoreFilter === 8 && styles.filterChipActive]}
-                                        onPress={() => setCpuCoreFilter(8)}
-                                    >
-                                        <Text style={[styles.filterChipText, cpuCoreFilter === 8 && styles.filterChipTextActive]}>8+</Text>
-                                    </TouchableOpacity>
+                                    {[4, 6, 8].map(core => (
+                                        <TouchableOpacity
+                                            key={core}
+                                            style={[styles.filterChip, { borderColor: colors.border, backgroundColor: colors.background }, cpuCoreFilter === core && { backgroundColor: colors.primary, borderColor: colors.primary }]}
+                                            onPress={() => setCpuCoreFilter(core)}
+                                        >
+                                            <Text style={[styles.filterChipText, { color: colors.textSecondary }, cpuCoreFilter === core && { color: '#FFF' }]}>{core}+</Text>
+                                        </TouchableOpacity>
+                                    ))}
                                 </View>
 
-                                <Text style={styles.filterGroupLabel}>Soket</Text>
+                                <Text style={[styles.filterGroupLabel, { color: colors.textSecondary }]}>Soket</Text>
                                 <View style={styles.filterChipsRow}>
                                     <TouchableOpacity
-                                        style={[styles.filterChip, !cpuSocketFilter && styles.filterChipActive]}
+                                        style={[styles.filterChip, { borderColor: colors.border, backgroundColor: colors.background }, !cpuSocketFilter && { backgroundColor: colors.primary, borderColor: colors.primary }]}
                                         onPress={() => setCpuSocketFilter(null)}
                                     >
-                                        <Text style={[styles.filterChipText, !cpuSocketFilter && styles.filterChipTextActive]}>Hepsi</Text>
+                                        <Text style={[styles.filterChipText, { color: colors.textSecondary }, !cpuSocketFilter && { color: '#FFF' }]}>Hepsi</Text>
                                     </TouchableOpacity>
                                     {['AM4', 'AM5', 'LGA1700', 'LGA1200', 'LGA1151'].map((socket) => (
                                         <TouchableOpacity
                                             key={socket}
-                                            style={[styles.filterChip, cpuSocketFilter === socket && styles.filterChipActive]}
+                                            style={[styles.filterChip, { borderColor: colors.border, backgroundColor: colors.background }, cpuSocketFilter === socket && { backgroundColor: colors.primary, borderColor: colors.primary }]}
                                             onPress={() => setCpuSocketFilter(socket)}
                                         >
                                             <Text
-                                                style={[styles.filterChipText, cpuSocketFilter === socket && styles.filterChipTextActive]}
+                                                style={[styles.filterChipText, { color: colors.textSecondary }, cpuSocketFilter === socket && { color: '#FFF' }]}
                                             >
                                                 {socket}
                                             </Text>
@@ -342,81 +460,81 @@ const SystemCompareScreen = ({ navigation }) => {
                                     ))}
                                 </View>
 
-                                <Text style={styles.filterGroupLabel}>TDP</Text>
+                                <Text style={[styles.filterGroupLabel, { color: colors.textSecondary }]}>TDP</Text>
                                 <View style={styles.filterChipsRow}>
                                     <TouchableOpacity
-                                        style={[styles.filterChip, !cpuTdpFilter && styles.filterChipActive]}
+                                        style={[styles.filterChip, { borderColor: colors.border, backgroundColor: colors.background }, !cpuTdpFilter && { backgroundColor: colors.primary, borderColor: colors.primary }]}
                                         onPress={() => setCpuTdpFilter(null)}
                                     >
-                                        <Text style={[styles.filterChipText, !cpuTdpFilter && styles.filterChipTextActive]}>Hepsi</Text>
+                                        <Text style={[styles.filterChipText, { color: colors.textSecondary }, !cpuTdpFilter && { color: '#FFF' }]}>Hepsi</Text>
                                     </TouchableOpacity>
                                     <TouchableOpacity
-                                        style={[styles.filterChip, cpuTdpFilter === 'LOW' && styles.filterChipActive]}
+                                        style={[styles.filterChip, { borderColor: colors.border, backgroundColor: colors.background }, cpuTdpFilter === 'LOW' && { backgroundColor: colors.primary, borderColor: colors.primary }]}
                                         onPress={() => setCpuTdpFilter('LOW')}
                                     >
-                                        <Text style={[styles.filterChipText, cpuTdpFilter === 'LOW' && styles.filterChipTextActive]}>≤ 65W</Text>
+                                        <Text style={[styles.filterChipText, { color: colors.textSecondary }, cpuTdpFilter === 'LOW' && { color: '#FFF' }]}>≤ 65W</Text>
                                     </TouchableOpacity>
                                     <TouchableOpacity
-                                        style={[styles.filterChip, cpuTdpFilter === 'MID' && styles.filterChipActive]}
+                                        style={[styles.filterChip, { borderColor: colors.border, backgroundColor: colors.background }, cpuTdpFilter === 'MID' && { backgroundColor: colors.primary, borderColor: colors.primary }]}
                                         onPress={() => setCpuTdpFilter('MID')}
                                     >
-                                        <Text style={[styles.filterChipText, cpuTdpFilter === 'MID' && styles.filterChipTextActive]}>≤ 105W</Text>
+                                        <Text style={[styles.filterChipText, { color: colors.textSecondary }, cpuTdpFilter === 'MID' && { color: '#FFF' }]}>≤ 105W</Text>
                                     </TouchableOpacity>
                                 </View>
                             </View>
                         ) : (
-                            <View style={styles.filterContainer}>
-                                <Text style={styles.filterGroupLabel}>Marka</Text>
+                            <View style={[styles.filterContainer, { borderBottomColor: colors.border }]}>
+                                <Text style={[styles.filterGroupLabel, { color: colors.textSecondary }]}>Marka</Text>
                                 <View style={styles.filterChipsRow}>
                                     <TouchableOpacity
-                                        style={[styles.filterChip, gpuBrandFilter === 'ALL' && styles.filterChipActive]}
+                                        style={[styles.filterChip, { borderColor: colors.border, backgroundColor: colors.background }, gpuBrandFilter === 'ALL' && { backgroundColor: colors.primary, borderColor: colors.primary }]}
                                         onPress={() => setGpuBrandFilter('ALL')}
                                     >
-                                        <Text style={[styles.filterChipText, gpuBrandFilter === 'ALL' && styles.filterChipTextActive]}>Hepsi</Text>
+                                        <Text style={[styles.filterChipText, { color: colors.textSecondary }, gpuBrandFilter === 'ALL' && { color: '#FFF' }]}>Hepsi</Text>
                                     </TouchableOpacity>
                                     <TouchableOpacity
-                                        style={[styles.filterChip, gpuBrandFilter === 'AMD' && styles.filterChipActive]}
+                                        style={[styles.filterChip, { borderColor: colors.border, backgroundColor: colors.background }, gpuBrandFilter === 'AMD' && { backgroundColor: colors.primary, borderColor: colors.primary }]}
                                         onPress={() => setGpuBrandFilter('AMD')}
                                     >
-                                        <Text style={[styles.filterChipText, gpuBrandFilter === 'AMD' && styles.filterChipTextActive]}>AMD</Text>
+                                        <Text style={[styles.filterChipText, { color: colors.textSecondary }, gpuBrandFilter === 'AMD' && { color: '#FFF' }]}>AMD</Text>
                                     </TouchableOpacity>
                                     <TouchableOpacity
-                                        style={[styles.filterChip, gpuBrandFilter === 'NVIDIA' && styles.filterChipActive]}
+                                        style={[styles.filterChip, { borderColor: colors.border, backgroundColor: colors.background }, gpuBrandFilter === 'NVIDIA' && { backgroundColor: colors.primary, borderColor: colors.primary }]}
                                         onPress={() => setGpuBrandFilter('NVIDIA')}
                                     >
-                                        <Text style={[styles.filterChipText, gpuBrandFilter === 'NVIDIA' && styles.filterChipTextActive]}>NVIDIA</Text>
+                                        <Text style={[styles.filterChipText, { color: colors.textSecondary }, gpuBrandFilter === 'NVIDIA' && { color: '#FFF' }]}>NVIDIA</Text>
                                     </TouchableOpacity>
                                 </View>
 
-                                <Text style={styles.filterGroupLabel}>VRAM</Text>
+                                <Text style={[styles.filterGroupLabel, { color: colors.textSecondary }]}>VRAM</Text>
                                 <View style={styles.filterChipsRow}>
                                     <TouchableOpacity
-                                        style={[styles.filterChip, !gpuMinVram && styles.filterChipActive]}
+                                        style={[styles.filterChip, { borderColor: colors.border, backgroundColor: colors.background }, !gpuMinVram && { backgroundColor: colors.primary, borderColor: colors.primary }]}
                                         onPress={() => setGpuMinVram(null)}
                                     >
-                                        <Text style={[styles.filterChipText, !gpuMinVram && styles.filterChipTextActive]}>Tümü</Text>
+                                        <Text style={[styles.filterChipText, { color: colors.textSecondary }, !gpuMinVram && { color: '#FFF' }]}>Tümü</Text>
                                     </TouchableOpacity>
                                     <TouchableOpacity
-                                        style={[styles.filterChip, gpuMinVram === 8 && styles.filterChipActive]}
+                                        style={[styles.filterChip, { borderColor: colors.border, backgroundColor: colors.background }, gpuMinVram === 8 && { backgroundColor: colors.primary, borderColor: colors.primary }]}
                                         onPress={() => setGpuMinVram(8)}
                                     >
-                                        <Text style={[styles.filterChipText, gpuMinVram === 8 && styles.filterChipTextActive]}>8 GB+</Text>
+                                        <Text style={[styles.filterChipText, { color: colors.textSecondary }, gpuMinVram === 8 && { color: '#FFF' }]}>8 GB+</Text>
                                     </TouchableOpacity>
                                 </View>
 
-                                <Text style={styles.filterGroupLabel}>Çıkış Yılı</Text>
+                                <Text style={[styles.filterGroupLabel, { color: colors.textSecondary }]}>Çıkış Yılı</Text>
                                 <View style={styles.filterChipsRow}>
                                     <TouchableOpacity
-                                        style={[styles.filterChip, !gpuMinYear && styles.filterChipActive]}
+                                        style={[styles.filterChip, { borderColor: colors.border, backgroundColor: colors.background }, !gpuMinYear && { backgroundColor: colors.primary, borderColor: colors.primary }]}
                                         onPress={() => setGpuMinYear(null)}
                                     >
-                                        <Text style={[styles.filterChipText, !gpuMinYear && styles.filterChipTextActive]}>Tümü</Text>
+                                        <Text style={[styles.filterChipText, { color: colors.textSecondary }, !gpuMinYear && { color: '#FFF' }]}>Tümü</Text>
                                     </TouchableOpacity>
                                     <TouchableOpacity
-                                        style={[styles.filterChip, gpuMinYear === 2020 && styles.filterChipActive]}
+                                        style={[styles.filterChip, { borderColor: colors.border, backgroundColor: colors.background }, gpuMinYear === 2020 && { backgroundColor: colors.primary, borderColor: colors.primary }]}
                                         onPress={() => setGpuMinYear(2020)}
                                     >
-                                        <Text style={[styles.filterChipText, gpuMinYear === 2020 && styles.filterChipTextActive]}>2020+</Text>
+                                        <Text style={[styles.filterChipText, { color: colors.textSecondary }, gpuMinYear === 2020 && { color: '#FFF' }]}>2020+</Text>
                                     </TouchableOpacity>
                                 </View>
                             </View>
@@ -426,23 +544,32 @@ const SystemCompareScreen = ({ navigation }) => {
                             data={selectingType === 'cpu' ? filteredCpus : filteredGpus}
                             keyExtractor={(item) => item.slug}
                             contentContainerStyle={{ paddingBottom: SIZES.large * 4 }}
+                            keyboardShouldPersistTaps="handled"
+                            ListEmptyComponent={
+                                <View style={styles.emptySearch}>
+                                    <MaterialCommunityIcons name="magnify-close" size={48} color={COLORS.textSecondary} />
+                                    <Text style={styles.emptySearchText}>
+                                        Sonuç bulunamadı
+                                    </Text>
+                                </View>
+                            }
                             renderItem={({ item }) => (
-                                <TouchableOpacity style={styles.modalItem} onPress={() => selectItem(item)}>
+                                <TouchableOpacity style={[styles.modalItem, { borderBottomColor: colors.border }]} onPress={() => selectItem(item)}>
                                     <View style={styles.modalItemContent}>
-                                        <Text style={styles.modalItemText}>{item.brand} {item.model}</Text>
+                                        <Text style={[styles.modalItemText, { color: colors.text }]}>{item.brand} {item.model}</Text>
                                         {selectingType === 'gpu' && item.vramGB && (
-                                            <Text style={styles.modalItemSub}>{item.vramGB} GB {item.vramType || ''}</Text>
+                                            <Text style={[styles.modalItemSub, { color: colors.textSecondary }]}>{item.vramGB} GB {item.vramType || ''}</Text>
                                         )}
                                         {selectingType === 'cpu' && item.cores && (
-                                            <Text style={styles.modalItemSub}>{item.cores} Çekirdek • {item.socket || ''}</Text>
+                                            <Text style={[styles.modalItemSub, { color: colors.textSecondary }]}>{item.cores} Çekirdek • {item.socket || ''}</Text>
                                         )}
                                     </View>
-                                    <MaterialCommunityIcons name="chevron-right" size={20} color={COLORS.textSecondary} />
+                                    <MaterialCommunityIcons name="chevron-right" size={20} color={colors.textSecondary} />
                                 </TouchableOpacity>
                             )}
                         />
                     </View>
-                </View>
+                </KeyboardAvoidingView>
             </Modal>
         </SafeAreaView>
     );
@@ -708,6 +835,181 @@ const styles = StyleSheet.create({
         color: COLORS.textSecondary,
         fontSize: SIZES.small,
         marginTop: 2,
+    },
+    // New Ring styles
+    ringContainer: {
+        alignItems: 'center',
+        marginVertical: 20,
+    },
+    outerRing: {
+        width: 140,
+        height: 140,
+        borderRadius: 70,
+        borderWidth: 12,
+        justifyContent: 'center',
+        alignItems: 'center',
+    },
+    innerRing: {
+        position: 'absolute',
+        width: 140,
+        height: 140,
+        borderRadius: 70,
+        borderWidth: 12,
+    },
+    ringCenter: {
+        width: 100,
+        height: 100,
+        borderRadius: 50,
+        justifyContent: 'center',
+        alignItems: 'center',
+    },
+    ringPercentage: {
+        fontSize: 32,
+        fontWeight: 'bold',
+    },
+    ringLabel: {
+        fontSize: 12,
+        marginTop: 2,
+    },
+    statusBadge: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingHorizontal: 20,
+        paddingVertical: 12,
+        borderRadius: 25,
+        borderWidth: 1,
+        alignSelf: 'center',
+        marginBottom: 16,
+    },
+    statusEmoji: {
+        fontSize: 20,
+        marginRight: 8,
+    },
+    statusText: {
+        fontSize: 16,
+        fontWeight: '600',
+    },
+    analysisRow: {
+        flexDirection: 'row',
+        alignItems: 'flex-start',
+    },
+    analysisIcon: {
+        fontSize: 24,
+        marginRight: 12,
+    },
+    analysisContent: {
+        flex: 1,
+    },
+    analysisTitle: {
+        fontSize: 14,
+        fontWeight: '600',
+        marginBottom: 4,
+    },
+    scoreCompare: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-around',
+        marginTop: 12,
+    },
+    scoreItem: {
+        alignItems: 'center',
+        flex: 1,
+    },
+    scoreEmoji: {
+        fontSize: 28,
+        marginBottom: 4,
+    },
+    scoreDivider: {
+        width: 1,
+        height: 60,
+    },
+    // Utilization styles
+    utilizationContainer: {
+        borderRadius: 12,
+        borderWidth: 1,
+        padding: 16,
+        marginBottom: 12,
+    },
+    utilizationTitle: {
+        fontSize: 14,
+        fontWeight: '600',
+        marginBottom: 12,
+    },
+    utilizationRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        marginBottom: 10,
+    },
+    utilizationLabel: {
+        width: 70,
+        fontSize: 13,
+    },
+    utilizationBarContainer: {
+        flex: 1,
+        height: 12,
+        backgroundColor: 'rgba(128,128,128,0.2)',
+        borderRadius: 6,
+        marginHorizontal: 8,
+        overflow: 'hidden',
+    },
+    utilizationBar: {
+        height: '100%',
+        borderRadius: 6,
+    },
+    utilizationValue: {
+        width: 45,
+        fontSize: 13,
+        fontWeight: '600',
+        textAlign: 'right',
+    },
+    efficiencyRow: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        marginTop: 12,
+        paddingTop: 12,
+        borderTopWidth: 1,
+    },
+    efficiencyLabel: {
+        fontSize: 14,
+    },
+    efficiencyValue: {
+        fontSize: 20,
+        fontWeight: 'bold',
+    },
+    // Arama stilleri
+    modalSubtitle: {
+        fontSize: 13,
+        color: COLORS.textSecondary,
+        marginTop: 2,
+    },
+    searchContainer: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        marginHorizontal: SIZES.medium,
+        marginVertical: SIZES.base,
+        paddingHorizontal: SIZES.medium,
+        paddingVertical: 12,
+        borderRadius: 12,
+        borderWidth: 1,
+    },
+    searchInput: {
+        flex: 1,
+        marginLeft: 10,
+        fontSize: 16,
+        paddingVertical: 0,
+    },
+    emptySearch: {
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingVertical: 60,
+    },
+    emptySearchText: {
+        marginTop: 12,
+        fontSize: 14,
+        color: COLORS.textSecondary,
+        textAlign: 'center',
     },
 });
 

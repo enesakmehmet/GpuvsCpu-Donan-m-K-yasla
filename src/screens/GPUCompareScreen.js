@@ -1,9 +1,9 @@
-import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Modal, FlatList, ActivityIndicator, StatusBar } from 'react-native';
+import React, { useState, useEffect, useMemo } from 'react';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Modal, FlatList, ActivityIndicator, StatusBar, TextInput, KeyboardAvoidingView, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { COLORS, SIZES } from '../constants/theme';
-import { SelectionCard, VSBadge, ModernButton } from '../components';
+import { SelectionCard, VSBadge, ModernButton, AnimatedBar, ComparisonSkeleton } from '../components';
 import { getGPUs, compareGPUs } from '../services/api';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 import { useTheme } from '../context/ThemeContext';
@@ -24,6 +24,39 @@ const GPUCompareScreen = ({ navigation }) => {
     const [gpuBrandFilter, setGpuBrandFilter] = useState('ALL');
     const [gpuMinVram, setGpuMinVram] = useState(null);
     const [gpuMinYear, setGpuMinYear] = useState(null);
+    const [comparing, setComparing] = useState(false);
+    const [gpuSearchQuery, setGpuSearchQuery] = useState('');
+
+    // Filtrelenmiş GPU listesi (marka + VRAM + yıl + arama)
+    const filteredGpus = useMemo(() => {
+        let result = gpus;
+
+        // Marka filtresi
+        if (gpuBrandFilter !== 'ALL') {
+            result = result.filter(gpu => gpu.brand === gpuBrandFilter);
+        }
+
+        // VRAM filtresi
+        if (gpuMinVram) {
+            result = result.filter(gpu => (gpu.vramGB || 0) >= gpuMinVram);
+        }
+
+        // Yıl filtresi
+        if (gpuMinYear) {
+            result = result.filter(gpu => (gpu.releaseYear || 0) >= gpuMinYear);
+        }
+
+        // Arama filtresi
+        if (gpuSearchQuery.trim()) {
+            const query = gpuSearchQuery.toLowerCase();
+            result = result.filter(gpu =>
+                gpu.model.toLowerCase().includes(query) ||
+                gpu.brand.toLowerCase().includes(query)
+            );
+        }
+
+        return result;
+    }, [gpus, gpuBrandFilter, gpuMinVram, gpuMinYear, gpuSearchQuery]);
 
     useEffect(() => {
         loadGPUs();
@@ -62,19 +95,22 @@ const GPUCompareScreen = ({ navigation }) => {
     const handleCompare = async () => {
         if (!leftGPU || !rightGPU) return;
 
-        setLoading(true);
+        setComparing(true);
+        setComparisonResult(null);
+
         try {
             const result = await compareGPUs(leftGPU.slug, rightGPU.slug);
             setComparisonResult(result);
         } catch (error) {
             console.error(error);
         } finally {
-            setLoading(false);
+            setComparing(false);
         }
     };
 
     const openSelectionModal = (side) => {
         setSelectingSide(side);
+        setGpuSearchQuery(''); // Arama sıfırla
         setModalVisible(true);
     };
 
@@ -144,37 +180,25 @@ const GPUCompareScreen = ({ navigation }) => {
                 {/* Sol GPU */}
                 <View style={styles.barRow}>
                     <Text style={[styles.barLabel, { color: colors.textSecondary }]} numberOfLines={1}>{left.data.model}</Text>
-                    <View style={[styles.barContainer, { backgroundColor: colors.surfaceLight }]}>
-                        <View
-                            style={[
-                                styles.bar,
-                                {
-                                    width: `${Math.max((leftValue / maxValue) * 100, 5)}%`,
-                                    backgroundColor: leftValue >= rightValue ? color : colors.border
-                                },
-                                leftValue >= rightValue && styles.winningBar
-                            ]}
-                        />
-                        <Text style={[styles.barValue, { color: isDark ? '#FFF' : colors.text }]}>{leftValue ? `${leftValue}${suffix}` : 'N/A'}</Text>
-                    </View>
+                    <AnimatedBar
+                        value={leftValue || 0}
+                        maxValue={maxValue}
+                        color={leftValue >= rightValue ? color : colors.border}
+                        suffix={suffix}
+                        delay={0}
+                    />
                 </View>
 
                 {/* Sağ GPU */}
                 <View style={styles.barRow}>
                     <Text style={[styles.barLabel, { color: colors.textSecondary }]} numberOfLines={1}>{right.data.model}</Text>
-                    <View style={[styles.barContainer, { backgroundColor: colors.surfaceLight }]}>
-                        <View
-                            style={[
-                                styles.bar,
-                                {
-                                    width: `${Math.max((rightValue / maxValue) * 100, 5)}%`,
-                                    backgroundColor: rightValue >= leftValue ? color : colors.border
-                                },
-                                rightValue >= leftValue && styles.winningBar
-                            ]}
-                        />
-                        <Text style={[styles.barValue, { color: isDark ? '#FFF' : colors.text }]}>{rightValue ? `${rightValue}${suffix}` : 'N/A'}</Text>
-                    </View>
+                    <AnimatedBar
+                        value={rightValue || 0}
+                        maxValue={maxValue}
+                        color={rightValue >= leftValue ? color : colors.border}
+                        suffix={suffix}
+                        delay={200}
+                    />
                 </View>
             </View>
         );
@@ -252,7 +276,8 @@ const GPUCompareScreen = ({ navigation }) => {
                     <View style={styles.fpsContainer}>
                         <Text style={[styles.sectionTitle, { color: colors.text }]}>Oyunlarda Beklenen FPS</Text>
                         <Text style={[styles.fpsSubtitle, { color: colors.textSecondary }]}>
-                            * Ryzen 5 7600 işlemci baz alınarak hesaplanmıştır
+                            * Ryzen 5 7600 işlemci baz alınarak hesaplanmıştır{'\n'}
+                            * High grafik ayarları, DLSS/FSR/Frame Gen kapalı
                         </Text>
 
                         <View style={[styles.fpsTabs, { backgroundColor: colors.surfaceLight }]}>
@@ -289,11 +314,23 @@ const GPUCompareScreen = ({ navigation }) => {
                                     <View style={styles.fpsValues}>
                                         <View style={styles.fpsValueBlock}>
                                             <Text style={[styles.fpsValueLabel, { color: colors.textSecondary }]}>{left.data.model}</Text>
-                                            <Text style={[styles.fpsValue, { color: colors.text }]}>{lVal ? `${lVal} FPS` : '-'}</Text>
+                                            <AnimatedBar
+                                                value={lVal || 0}
+                                                maxValue={Math.max(lVal || 1, rVal || 1)}
+                                                color={colors.primary}
+                                                suffix=" FPS"
+                                                delay={100}
+                                            />
                                         </View>
                                         <View style={styles.fpsValueBlock}>
                                             <Text style={[styles.fpsValueLabel, { color: colors.textSecondary }]}>{right.data.model}</Text>
-                                            <Text style={[styles.fpsValue, { color: colors.text }]}>{rVal ? `${rVal} FPS` : '-'}</Text>
+                                            <AnimatedBar
+                                                value={rVal || 0}
+                                                maxValue={Math.max(lVal || 1, rVal || 1)}
+                                                color={colors.secondary}
+                                                suffix=" FPS"
+                                                delay={100}
+                                            />
                                         </View>
                                     </View>
                                 </View>
@@ -518,12 +555,7 @@ const GPUCompareScreen = ({ navigation }) => {
         );
     };
 
-    const filteredGpus = gpus.filter((gpu) => {
-        if (gpuBrandFilter !== 'ALL' && gpu.brand !== gpuBrandFilter) return false;
-        if (gpuMinVram && (gpu.vramGB || 0) < gpuMinVram) return false;
-        if (gpuMinYear && (gpu.releaseYear || 0) < gpuMinYear) return false;
-        return true;
-    });
+    // filteredGpus artık useMemo ile yukarıda tanımlı
 
     return (
         <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
@@ -596,13 +628,13 @@ const GPUCompareScreen = ({ navigation }) => {
                             title="KARŞILAŞTIR"
                             onPress={handleCompare}
                             disabled={!leftGPU || !rightGPU}
-                            loading={Boolean(loading && leftGPU && rightGPU)}
+                            loading={Boolean(comparing)}
                             gradientColors={['#76B900', '#5A9A00']}
                             style={styles.compareButton}
                         />
 
-                        {loading ? (
-                            <ActivityIndicator size="large" color={COLORS.primary} style={{ marginTop: 20 }} />
+                        {comparing ? (
+                            <ComparisonSkeleton />
                         ) : (
                             renderComparison()
                         )}
@@ -717,96 +749,120 @@ const GPUCompareScreen = ({ navigation }) => {
 
             {/* Modern Selection Modal */}
             <Modal visible={modalVisible} animationType="slide" transparent={true}>
-                <View style={styles.modalContainer}>
-                    <View style={styles.modalContent}>
-                        <View style={styles.modalHandle} />
-                        <View style={styles.modalHeader}>
+                <KeyboardAvoidingView
+                    behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+                    style={styles.modalContainer}
+                >
+                    <View style={[styles.modalContent, { backgroundColor: colors.surface }]}>
+                        <View style={[styles.modalHandle, { backgroundColor: colors.textSecondary }]} />
+                        <View style={[styles.modalHeader, { borderBottomColor: colors.border }]}>
                             <View>
-                                <Text style={styles.modalTitle}>Ekran Kartı Seç</Text>
-                                <Text style={styles.modalSubtitle}>{gpus.length} ekran kartı mevcut</Text>
+                                <Text style={[styles.modalTitle, { color: colors.text }]}>Ekran Kartı Seç</Text>
+                                <Text style={[styles.modalSubtitle, { color: colors.textSecondary }]}>
+                                    {filteredGpus.length} / {gpus.length} ekran kartı
+                                </Text>
                             </View>
-                            <TouchableOpacity onPress={() => setModalVisible(false)} style={styles.closeButton}>
-                                <MaterialCommunityIcons name="close" size={24} color={COLORS.text} />
+                            <TouchableOpacity onPress={() => setModalVisible(false)} style={[styles.closeButton, { backgroundColor: colors.surfaceLight }]}>
+                                <MaterialCommunityIcons name="close" size={24} color={colors.text} />
                             </TouchableOpacity>
                         </View>
 
-                        <View style={styles.modalFilters}>
-                            <Text style={styles.filterGroupLabel}>Marka</Text>
+                        {/* Arama Kutusu */}
+                        <View style={[styles.searchContainer, { backgroundColor: colors.background, borderColor: colors.border }]}>
+                            <MaterialCommunityIcons name="magnify" size={22} color={colors.textSecondary} />
+                            <TextInput
+                                style={[styles.searchInput, { color: colors.text }]}
+                                placeholder="Ekran kartı ara... (örn: RTX, RX)"
+                                placeholderTextColor={colors.textSecondary}
+                                value={gpuSearchQuery}
+                                onChangeText={setGpuSearchQuery}
+                                autoCapitalize="none"
+                                autoCorrect={false}
+                            />
+                            {gpuSearchQuery.length > 0 && (
+                                <TouchableOpacity onPress={() => setGpuSearchQuery('')}>
+                                    <MaterialCommunityIcons name="close-circle" size={20} color={colors.textSecondary} />
+                                </TouchableOpacity>
+                            )}
+                        </View>
+
+                        <View style={[styles.modalFilters, { borderBottomColor: colors.border }]}>
+                            <Text style={[styles.filterGroupLabel, { color: colors.textSecondary }]}>Marka</Text>
                             <View style={styles.filterChipsRow}>
                                 <TouchableOpacity
-                                    style={[styles.filterChip, gpuBrandFilter === 'ALL' && styles.filterChipActive]}
+                                    style={[styles.filterChip, { borderColor: colors.border, backgroundColor: colors.background }, gpuBrandFilter === 'ALL' && { backgroundColor: colors.primary, borderColor: colors.primary }]}
                                     onPress={() => setGpuBrandFilter('ALL')}
                                 >
                                     <Text
-                                        style={[styles.filterChipText, gpuBrandFilter === 'ALL' && styles.filterChipTextActive]}
+                                        style={[styles.filterChipText, { color: colors.textSecondary }, gpuBrandFilter === 'ALL' && { color: '#fff' }]}
                                     >
                                         Hepsi
                                     </Text>
                                 </TouchableOpacity>
                                 <TouchableOpacity
-                                    style={[styles.filterChip, gpuBrandFilter === 'AMD' && styles.filterChipActive]}
+                                    style={[styles.filterChip, { borderColor: colors.border, backgroundColor: colors.background }, gpuBrandFilter === 'AMD' && { backgroundColor: colors.primary, borderColor: colors.primary }]}
                                     onPress={() => setGpuBrandFilter('AMD')}
                                 >
                                     <Text
-                                        style={[styles.filterChipText, gpuBrandFilter === 'AMD' && styles.filterChipTextActive]}
+                                        style={[styles.filterChipText, { color: colors.textSecondary }, gpuBrandFilter === 'AMD' && { color: '#fff' }]}
                                     >
                                         AMD
                                     </Text>
                                 </TouchableOpacity>
                                 <TouchableOpacity
-                                    style={[styles.filterChip, gpuBrandFilter === 'NVIDIA' && styles.filterChipActive]}
+                                    style={[styles.filterChip, { borderColor: colors.border, backgroundColor: colors.background }, gpuBrandFilter === 'NVIDIA' && { backgroundColor: colors.primary, borderColor: colors.primary }]}
                                     onPress={() => setGpuBrandFilter('NVIDIA')}
                                 >
                                     <Text
-                                        style={[styles.filterChipText, gpuBrandFilter === 'NVIDIA' && styles.filterChipTextActive]}
+                                        style={[styles.filterChipText, { color: colors.textSecondary }, gpuBrandFilter === 'NVIDIA' && { color: '#fff' }]}
                                     >
                                         NVIDIA
                                     </Text>
                                 </TouchableOpacity>
                             </View>
 
-                            <Text style={styles.filterGroupLabel}>VRAM</Text>
+                            <Text style={[styles.filterGroupLabel, { color: colors.textSecondary }]}>VRAM</Text>
                             <View style={styles.filterChipsRow}>
                                 <TouchableOpacity
-                                    style={[styles.filterChip, !gpuMinVram && styles.filterChipActive]}
+                                    style={[styles.filterChip, { borderColor: colors.border, backgroundColor: colors.background }, !gpuMinVram && { backgroundColor: colors.primary, borderColor: colors.primary }]}
                                     onPress={() => setGpuMinVram(null)}
                                 >
                                     <Text
-                                        style={[styles.filterChipText, !gpuMinVram && styles.filterChipTextActive]}
+                                        style={[styles.filterChipText, { color: colors.textSecondary }, !gpuMinVram && { color: '#fff' }]}
                                     >
                                         Tümü
                                     </Text>
                                 </TouchableOpacity>
                                 <TouchableOpacity
-                                    style={[styles.filterChip, gpuMinVram === 8 && styles.filterChipActive]}
+                                    style={[styles.filterChip, { borderColor: colors.border, backgroundColor: colors.background }, gpuMinVram === 8 && { backgroundColor: colors.primary, borderColor: colors.primary }]}
                                     onPress={() => setGpuMinVram(8)}
                                 >
                                     <Text
-                                        style={[styles.filterChipText, gpuMinVram === 8 && styles.filterChipTextActive]}
+                                        style={[styles.filterChipText, { color: colors.textSecondary }, gpuMinVram === 8 && { color: '#fff' }]}
                                     >
                                         8 GB+
                                     </Text>
                                 </TouchableOpacity>
                             </View>
 
-                            <Text style={styles.filterGroupLabel}>Çıkış Yılı</Text>
+                            <Text style={[styles.filterGroupLabel, { color: colors.textSecondary }]}>Çıkış Yılı</Text>
                             <View style={styles.filterChipsRow}>
                                 <TouchableOpacity
-                                    style={[styles.filterChip, !gpuMinYear && styles.filterChipActive]}
+                                    style={[styles.filterChip, { borderColor: colors.border, backgroundColor: colors.background }, !gpuMinYear && { backgroundColor: colors.primary, borderColor: colors.primary }]}
                                     onPress={() => setGpuMinYear(null)}
                                 >
                                     <Text
-                                        style={[styles.filterChipText, !gpuMinYear && styles.filterChipTextActive]}
+                                        style={[styles.filterChipText, { color: colors.textSecondary }, !gpuMinYear && { color: '#fff' }]}
                                     >
                                         Tümü
                                     </Text>
                                 </TouchableOpacity>
                                 <TouchableOpacity
-                                    style={[styles.filterChip, gpuMinYear === 2020 && styles.filterChipActive]}
+                                    style={[styles.filterChip, { borderColor: colors.border, backgroundColor: colors.background }, gpuMinYear === 2020 && { backgroundColor: colors.primary, borderColor: colors.primary }]}
                                     onPress={() => setGpuMinYear(2020)}
                                 >
                                     <Text
-                                        style={[styles.filterChipText, gpuMinYear === 2020 && styles.filterChipTextActive]}
+                                        style={[styles.filterChipText, { color: colors.textSecondary }, gpuMinYear === 2020 && { color: '#fff' }]}
                                     >
                                         2020+
                                     </Text>
@@ -819,8 +875,17 @@ const GPUCompareScreen = ({ navigation }) => {
                             keyExtractor={(item) => item.slug}
                             showsVerticalScrollIndicator={false}
                             contentContainerStyle={{ paddingBottom: SIZES.large * 4 }}
+                            keyboardShouldPersistTaps="handled"
+                            ListEmptyComponent={
+                                <View style={styles.emptySearch}>
+                                    <MaterialCommunityIcons name="magnify-close" size={48} color={colors.textSecondary} />
+                                    <Text style={[styles.emptySearchText, { color: colors.textSecondary }]}>
+                                        Sonuç bulunamadı
+                                    </Text>
+                                </View>
+                            }
                             renderItem={({ item }) => (
-                                <TouchableOpacity style={styles.modalItem} onPress={() => selectGPU(item)}>
+                                <TouchableOpacity style={[styles.modalItem, { backgroundColor: colors.background }]} onPress={() => selectGPU(item)}>
                                     <View style={[
                                         styles.modalItemIcon,
                                         { backgroundColor: item.brand === 'NVIDIA' ? 'rgba(118,185,0,0.15)' : 'rgba(237,28,36,0.15)' }
@@ -835,17 +900,17 @@ const GPUCompareScreen = ({ navigation }) => {
                                         <Text style={[styles.modalItemBrand, { color: item.brand === 'NVIDIA' ? '#76B900' : '#ED1C24' }]}>
                                             {item.brand}
                                         </Text>
-                                        <Text style={styles.modalItemText}>{item.model}</Text>
+                                        <Text style={[styles.modalItemText, { color: colors.text }]}>{item.model}</Text>
                                         {item.vramGB && (
-                                            <Text style={styles.modalItemSub}>{item.vramGB} GB {item.vramType || ''}</Text>
+                                            <Text style={[styles.modalItemSub, { color: colors.textSecondary }]}>{item.vramGB} GB {item.vramType || ''}</Text>
                                         )}
                                     </View>
-                                    <MaterialCommunityIcons name="chevron-right" size={20} color={COLORS.textSecondary} />
+                                    <MaterialCommunityIcons name="chevron-right" size={20} color={colors.textSecondary} />
                                 </TouchableOpacity>
                             )}
                         />
                     </View>
-                </View>
+                </KeyboardAvoidingView>
             </Modal>
         </SafeAreaView>
     );
@@ -1483,6 +1548,33 @@ const styles = StyleSheet.create({
     },
     modeTabTextActive: {
         color: '#fff',
+    },
+    // Arama stilleri
+    searchContainer: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        marginHorizontal: SIZES.medium,
+        marginVertical: SIZES.base,
+        paddingHorizontal: SIZES.medium,
+        paddingVertical: 12,
+        borderRadius: 12,
+        borderWidth: 1,
+    },
+    searchInput: {
+        flex: 1,
+        marginLeft: 10,
+        fontSize: 16,
+        paddingVertical: 0,
+    },
+    emptySearch: {
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingVertical: 60,
+    },
+    emptySearchText: {
+        marginTop: 12,
+        fontSize: 14,
+        textAlign: 'center',
     },
 });
 

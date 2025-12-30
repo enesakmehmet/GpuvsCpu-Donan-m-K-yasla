@@ -3,6 +3,8 @@ import { Platform } from 'react-native';
 
 // Production backend (Railway)
 export const API_URL = 'https://gpu-compare-backend-production.up.railway.app/api/v1';
+// Local backend for testing
+// export const API_URL = 'http://192.168.68.101:3000/api/v1';
 
 const api = axios.create({
     baseURL: API_URL,

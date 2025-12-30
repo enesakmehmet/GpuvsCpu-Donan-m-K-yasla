@@ -1,18 +1,85 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, Alert } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, Alert, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { LinearGradient } from 'expo-linear-gradient';
+import { useNavigation } from '@react-navigation/native';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { COLORS, SIZES } from '../constants/theme';
 import { getRecommendedSystems, getAppConfig } from '../services/api';
 import { useTheme } from '../context/ThemeContext';
-import { RewardedAd, RewardedAdEventType, TestIds } from 'react-native-google-mobile-ads';
-
+import { getInterstitialAdManager } from '../components/InterstitialAd';
 const RECOMMEND_UNLOCK_KEY = 'recommendedSystemsUnlockedUntil_v1';
 const RECOMMEND_ADS_STATE_KEY = 'recommendedSystemsAdsState_v1';
 
-// Test modunda test ID kullan
-const REWARDED_AD_UNIT_ID = TestIds.REWARDED;
-// Production için: 'ca-app-pub-7294356781694753/7634718486'
+let RewardedAd, RewardedAdEventType, TestIds;
+try {
+    const ads = require('react-native-google-mobile-ads');
+    RewardedAd = ads.RewardedAd;
+    RewardedAdEventType = ads.RewardedAdEventType;
+    TestIds = ads.TestIds;
+} catch (e) {
+    console.log('Mobile Ads module failed (Expo Go detected)');
+    TestIds = { REWARDED: 'mock-id' };
+    RewardedAdEventType = { LOADED: 'loaded', EARNED_REWARD: 'earned' };
+    RewardedAd = {
+        createForAdRequest: () => ({
+            addAdEventListener: (event, cb) => {
+                if (event === RewardedAdEventType.LOADED) {
+                    setTimeout(cb, 500);
+                }
+                return () => { };
+            },
+            load: () => { },
+            show: () => {
+                return new Promise((resolve) => {
+                    // Simulate reward manually would be tricky without passed listener reference
+                    // ideally we just resolve for now, or the user clicks 'Simulate'
+                    resolve();
+                    // Note: In real app, we need the listener reference to fire EARNED_REWARD
+                    // But for simple mock:
+                });
+            }
+        })
+    };
+    // Better Mock with state
+    RewardedAd = {
+        createForAdRequest: () => {
+            const listeners = {};
+            return {
+                addAdEventListener: (event, cb) => {
+                    listeners[event] = cb;
+                    return () => delete listeners[event];
+                },
+                load: () => {
+                    setTimeout(() => {
+                        if (listeners[RewardedAdEventType.LOADED]) listeners[RewardedAdEventType.LOADED]();
+                    }, 1000);
+                },
+                show: () => {
+                    return new Promise((resolve, reject) => {
+                        if (listeners[RewardedAdEventType.EARNED_REWARD]) {
+                            listeners[RewardedAdEventType.EARNED_REWARD]({ amount: 1, type: 'mock' });
+                        }
+                        resolve();
+                    });
+                }
+            };
+        }
+    };
+}
+
+// Production'da gerçek reklam ID'leri, development'ta test ID'leri kullan
+const isProduction = !__DEV__;
+
+const REWARDED_AD_UNIT_ID = Platform.select({
+    ios: isProduction
+        ? 'ca-app-pub-7294356781694753/2015831735'  // iOS rewarded ID
+        : TestIds.REWARDED || 'mock-id',
+    android: isProduction
+        ? 'ca-app-pub-7294356781694753/7634718486'  // Android rewarded ID
+        : TestIds.REWARDED || 'mock-id',
+});
 
 const ResolutionFilter = ({ value, active, onPress, colors }) => (
     <TouchableOpacity
@@ -24,6 +91,7 @@ const ResolutionFilter = ({ value, active, onPress, colors }) => (
 );
 
 const RecommendedSystemsScreen = () => {
+    const navigation = useNavigation();
     const { colors, theme } = useTheme();
     const isDark = theme === 'dark';
     const [systems, setSystems] = useState([]);
@@ -113,6 +181,23 @@ const RecommendedSystemsScreen = () => {
         }
     }, [adsWatched, requiredAdsCount, unlockDurationHours]);
 
+    // Interstitial reklam ile fallback
+    const showInterstitialFallback = async () => {
+        try {
+            const manager = getInterstitialAdManager();
+            if (manager && manager.isLoaded) {
+                manager.interstitial.show();
+                // Interstitial gösterildiğinde de ödül ver
+                onAdWatched();
+                return true;
+            }
+            return false;
+        } catch (e) {
+            console.log('Interstitial fallback error:', e);
+            return false;
+        }
+    };
+
     const handleWatchAd = async () => {
         try {
             setAdLoading(true);
@@ -124,16 +209,39 @@ const RecommendedSystemsScreen = () => {
 
             let loadedUnsub = null;
             let earnedUnsub = null;
+            let errorUnsub = null;
+            let closedUnsub = null;
+            let timeoutId = null;
+            let adShown = false;
+
+            // Cleanup fonksiyonu
+            const cleanup = () => {
+                if (timeoutId) clearTimeout(timeoutId);
+                if (loadedUnsub) loadedUnsub();
+                if (earnedUnsub) earnedUnsub();
+                if (errorUnsub) errorUnsub();
+                if (closedUnsub) closedUnsub();
+            };
 
             // Yüklendi event
             loadedUnsub = rewarded.addAdEventListener(RewardedAdEventType.LOADED, () => {
                 console.log('Rewarded ad loaded');
-                setAdLoading(false);
-                rewarded.show().catch((err) => {
+                if (timeoutId) clearTimeout(timeoutId);
+                rewarded.show().then(() => {
+                    adShown = true;
+                    setAdLoading(false);
+                }).catch((err) => {
                     console.log('Ad show error:', err);
                     setAdLoading(false);
-                    if (loadedUnsub) loadedUnsub();
-                    if (earnedUnsub) earnedUnsub();
+                    cleanup();
+                    // Rewarded gösterilemezse interstitial dene
+                    showInterstitialFallback().then(success => {
+                        if (!success) {
+                            Alert.alert('Hata', 'Reklam gösterilirken bir hata oluştu. Lütfen tekrar deneyin.');
+                        } else {
+                            setAdLoading(false);
+                        }
+                    });
                 });
             });
 
@@ -141,25 +249,65 @@ const RecommendedSystemsScreen = () => {
             earnedUnsub = rewarded.addAdEventListener(RewardedAdEventType.EARNED_REWARD, (reward) => {
                 console.log('User earned reward:', reward);
                 onAdWatched();
-                // Cleanup
-                if (loadedUnsub) loadedUnsub();
-                if (earnedUnsub) earnedUnsub();
+            });
+
+            // Hata event - ÖNEMLİ: Reklam yüklenemezse burası çalışır
+            errorUnsub = rewarded.addAdEventListener('error', async (error) => {
+                console.log('Rewarded ad error, trying interstitial fallback:', error);
+                cleanup();
+
+                // Interstitial fallback dene
+                const success = await showInterstitialFallback();
+                setAdLoading(false);
+
+                if (!success) {
+                    Alert.alert(
+                        'Reklam Yüklenemedi',
+                        'Şu anda reklam mevcut değil. Lütfen birkaç dakika sonra tekrar deneyin.',
+                        [{ text: 'Tamam' }]
+                    );
+                }
+            });
+
+            // Reklam kapatıldı event - Cleanup için
+            closedUnsub = rewarded.addAdEventListener('closed', () => {
+                console.log('Rewarded ad closed');
+                setAdLoading(false);
+                cleanup();
             });
 
             // Reklamı yükle
             rewarded.load();
 
-            // Timeout - 15 saniye bekle
-            setTimeout(() => {
-                setAdLoading(false);
-                if (loadedUnsub) loadedUnsub();
-                if (earnedUnsub) earnedUnsub();
-            }, 15000);
+            // Timeout - 10 saniye bekle, sonra interstitial dene
+            timeoutId = setTimeout(async () => {
+                if (!adShown) {
+                    console.log('Rewarded ad timeout, trying interstitial fallback');
+                    cleanup();
+
+                    // Interstitial fallback dene
+                    const success = await showInterstitialFallback();
+                    setAdLoading(false);
+
+                    if (!success) {
+                        Alert.alert(
+                            'Zaman Aşımı',
+                            'Reklam yüklenemedi. İnternet bağlantınızı kontrol edip tekrar deneyin.',
+                            [{ text: 'Tamam' }]
+                        );
+                    }
+                }
+            }, 10000); // 10 saniye - daha kısa timeout
 
         } catch (e) {
             console.log('Ad error:', e);
             setAdLoading(false);
-            Alert.alert('Hata', 'Reklam yüklenirken bir hata oluştu.');
+
+            // Exception durumunda da interstitial dene
+            const success = await showInterstitialFallback();
+            if (!success) {
+                Alert.alert('Hata', 'Reklam yüklenirken bir hata oluştu. Lütfen tekrar deneyin.');
+            }
         }
     };
 
@@ -189,103 +337,222 @@ const RecommendedSystemsScreen = () => {
 
     return (
         <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
-            <View style={styles.header}>
-                <Text style={[styles.title, { color: colors.text }]}>Sistem Tavsiyeleri</Text>
-                <Text style={[styles.subtitle, { color: colors.textSecondary }]}>1080p ve 2K için ayın sistem önerileri</Text>
-            </View>
+            <LinearGradient
+                colors={['#6366F1', '#8B5CF6', '#A855F7']}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={styles.headerGradient}
+            >
+                <View style={styles.headerContent}>
+                    <View style={styles.headerRow}>
+                        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
+                            <MaterialCommunityIcons name="arrow-left" size={24} color="#FFF" />
+                        </TouchableOpacity>
+                        <View style={styles.headerTextContainer}>
+                            <Text style={styles.headerTitle}>🎯 Sistem Tavsiyeleri</Text>
+                            <Text style={styles.headerSubtitle}>Oyun deneyiminiz için optimize edilmiş sistemler</Text>
+                        </View>
+                    </View>
+                </View>
 
-            <View style={styles.filterRow}>
-                <ResolutionFilter
-                    value="1080p"
-                    active={resolution === '1080p'}
-                    onPress={() => setResolution('1080p')}
-                    colors={colors}
-                />
-                <ResolutionFilter
-                    value="1440p"
-                    active={resolution === '1440p'}
-                    onPress={() => setResolution('1440p')}
-                    colors={colors}
-                />
-            </View>
+                {/* Modern Resolution Tabs */}
+                <View style={styles.tabContainer}>
+                    <TouchableOpacity
+                        style={[
+                            styles.tab,
+                            resolution === '1080p' && styles.tabActive
+                        ]}
+                        onPress={() => setResolution('1080p')}
+                    >
+                        <Text style={[styles.tabIcon, resolution === '1080p' && styles.tabTextActive]}>🎮</Text>
+                        <Text style={[styles.tabText, resolution === '1080p' && styles.tabTextActive]}>1080p FHD</Text>
+                        <Text style={[styles.tabDesc, resolution === '1080p' && styles.tabDescActive]}>60-144+ FPS</Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                        style={[
+                            styles.tab,
+                            resolution === '1440p' && styles.tabActive
+                        ]}
+                        onPress={() => setResolution('1440p')}
+                    >
+                        <Text style={[styles.tabIcon, resolution === '1440p' && styles.tabTextActive]}>🖥️</Text>
+                        <Text style={[styles.tabText, resolution === '1440p' && styles.tabTextActive]}>1440p QHD</Text>
+                        <Text style={[styles.tabDesc, resolution === '1440p' && styles.tabDescActive]}>60-120+ FPS</Text>
+                    </TouchableOpacity>
+                </View>
+            </LinearGradient>
 
             {gateLoading ? (
                 <View style={styles.loadingContainer}>
-                    <ActivityIndicator color={colors.primary} />
+                    <ActivityIndicator color={colors.primary} size="large" />
+                    <Text style={[styles.loadingText, { color: colors.textSecondary }]}>Yükleniyor...</Text>
                 </View>
             ) : !isUnlocked ? (
                 <View style={styles.gateContainer}>
                     <View style={[styles.gateCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-                        <Text style={[styles.gateTitle, { color: colors.text }]}>Sistem tavsiyelerini görmek için reklam izle</Text>
+                        <View style={styles.gateIconContainer}>
+                            <Text style={styles.gateIcon}>🔒</Text>
+                        </View>
+                        <Text style={[styles.gateTitle, { color: colors.text }]}>Premium İçerik</Text>
                         <Text style={[styles.gateText, { color: colors.textSecondary }]}>
-                            Bu bölümü açmak için bugün {requiredAdsCount} adet ödüllü reklam izlemen gerekiyor. Karşılığında {unlockDurationHours} saat
-                            boyunca sistem tavsiyeleri kilidi açılır.
+                            Uzman ekibimizin hazırladığı sistem önerilerini görmek için reklam izleyin.
+                            {unlockDurationHours} saat boyunca sınırsız erişim!
                         </Text>
-                        <Text style={[styles.gateCounter, { color: colors.primary }]}>{adsWatched}/{requiredAdsCount} reklam izledin</Text>
+
+                        {/* Progress Bar */}
+                        <View style={styles.progressContainer}>
+                            <View style={[styles.progressBar, { backgroundColor: colors.border }]}>
+                                <View
+                                    style={[
+                                        styles.progressFill,
+                                        {
+                                            backgroundColor: colors.primary,
+                                            width: `${(adsWatched / requiredAdsCount) * 100}%`
+                                        }
+                                    ]}
+                                />
+                            </View>
+                            <Text style={[styles.progressText, { color: colors.primary }]}>
+                                {adsWatched}/{requiredAdsCount} tamamlandı
+                            </Text>
+                        </View>
+
                         <TouchableOpacity
-                            style={[styles.gateButton, { backgroundColor: colors.primary }, adLoading && { opacity: 0.6 }]}
+                            style={[
+                                styles.gateButton,
+                                { backgroundColor: adsWatched >= requiredAdsCount ? '#10B981' : colors.primary },
+                                adLoading && { opacity: 0.6 }
+                            ]}
                             onPress={handleWatchAd}
                             disabled={adsWatched >= requiredAdsCount || adLoading}
                         >
                             {adLoading ? (
                                 <ActivityIndicator color="#fff" size="small" />
                             ) : (
-                                <Text style={styles.gateButtonText}>
-                                    {adsWatched >= requiredAdsCount ? 'Kilidi açıldı' : 'Reklam İzle'}
-                                </Text>
+                                <>
+                                    <Text style={styles.gateButtonIcon}>
+                                        {adsWatched >= requiredAdsCount ? '✅' : '▶️'}
+                                    </Text>
+                                    <Text style={styles.gateButtonText}>
+                                        {adsWatched >= requiredAdsCount ? 'Kilit Açıldı!' : 'Reklam İzle'}
+                                    </Text>
+                                </>
                             )}
                         </TouchableOpacity>
                     </View>
                 </View>
             ) : loading ? (
                 <View style={styles.loadingContainer}>
-                    <ActivityIndicator color={colors.primary} />
+                    <ActivityIndicator color={colors.primary} size="large" />
                 </View>
             ) : (
-                <ScrollView contentContainerStyle={styles.content}>
+                <ScrollView
+                    contentContainerStyle={styles.content}
+                    showsVerticalScrollIndicator={false}
+                >
                     {systems.length === 0 ? (
-                        <Text style={[styles.emptyText, { color: colors.textSecondary }]}>Bu çözünürlük için henüz sistem eklenmemiş.</Text>
+                        <View style={styles.emptyContainer}>
+                            <Text style={styles.emptyIcon}>📦</Text>
+                            <Text style={[styles.emptyText, { color: colors.textSecondary }]}>
+                                Bu çözünürlük için henüz sistem eklenmemiş.
+                            </Text>
+                        </View>
                     ) : (
-                        systems.map((s) => (
-                            <View key={s.id || s.slug} style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-                                <Text style={[styles.cardTitle, { color: colors.text }]}>{s.title}</Text>
-                                <Text style={[styles.cardTag, { backgroundColor: colors.primary + '20', color: colors.primary }]}>{s.category || 'Ayın Sistemi'}</Text>
+                        systems.map((s, index) => (
+                            <View
+                                key={s.id || s.slug}
+                                style={[
+                                    styles.systemCard,
+                                    {
+                                        backgroundColor: colors.surface,
+                                        borderColor: colors.border,
+                                    }
+                                ]}
+                            >
+                                {/* Card Header with Gradient */}
+                                <LinearGradient
+                                    colors={index === 0 ? ['#F59E0B', '#EF4444'] : ['#6366F1', '#8B5CF6']}
+                                    start={{ x: 0, y: 0 }}
+                                    end={{ x: 1, y: 0 }}
+                                    style={styles.cardBadge}
+                                >
+                                    <Text style={styles.cardBadgeText}>
+                                        {index === 0 ? '🏆 EN İYİ SEÇİM' : `#${index + 1} ÖNERİLEN`}
+                                    </Text>
+                                </LinearGradient>
 
-                                <View style={[styles.specRow, { borderBottomColor: colors.border }]}>
-                                    <Text style={[styles.specLabel, { color: colors.textSecondary }]}>CPU</Text>
-                                    <Text style={[styles.specValue, { color: colors.text }]}>{s.cpu}</Text>
-                                </View>
-                                <View style={[styles.specRow, { borderBottomColor: colors.border }]}>
-                                    <Text style={[styles.specLabel, { color: colors.textSecondary }]}>Anakart</Text>
-                                    <Text style={[styles.specValue, { color: colors.text }]}>{s.motherboard}</Text>
-                                </View>
-                                <View style={[styles.specRow, { borderBottomColor: colors.border }]}>
-                                    <Text style={[styles.specLabel, { color: colors.textSecondary }]}>Ekran Kartı</Text>
-                                    <Text style={[styles.specValue, { color: colors.text }]}>{s.gpu}</Text>
-                                </View>
-                                <View style={[styles.specRow, { borderBottomColor: colors.border }]}>
-                                    <Text style={[styles.specLabel, { color: colors.textSecondary }]}>RAM</Text>
-                                    <Text style={[styles.specValue, { color: colors.text }]}>{s.ram}</Text>
-                                </View>
-                                <View style={[styles.specRow, { borderBottomColor: colors.border }]}>
-                                    <Text style={[styles.specLabel, { color: colors.textSecondary }]}>Depolama</Text>
-                                    <Text style={[styles.specValue, { color: colors.text }]}>{s.storage}</Text>
-                                </View>
-                                <View style={[styles.specRow, { borderBottomColor: colors.border }]}>
-                                    <Text style={[styles.specLabel, { color: colors.textSecondary }]}>PSU</Text>
-                                    <Text style={[styles.specValue, { color: colors.text }]}>{s.psu}</Text>
-                                </View>
-                                <View style={[styles.specRow, { borderBottomColor: colors.border }]}>
-                                    <Text style={[styles.specLabel, { color: colors.textSecondary }]}>Kasa</Text>
-                                    <Text style={[styles.specValue, { color: colors.text }]}>{s.pcCase}</Text>
+                                <Text style={[styles.systemTitle, { color: colors.text }]}>{s.title}</Text>
+                                <Text style={[styles.systemCategory, { color: colors.primary }]}>
+                                    {s.category || 'Oyun Sistemi'}
+                                </Text>
+
+                                {/* Component Grid */}
+                                <View style={styles.componentGrid}>
+                                    {/* CPU */}
+                                    <View style={[styles.componentCard, { backgroundColor: colors.background }]}>
+                                        <View style={[styles.componentIcon, { backgroundColor: '#EF4444' + '20' }]}>
+                                            <Text style={styles.componentEmoji}>🔲</Text>
+                                        </View>
+                                        <Text style={[styles.componentLabel, { color: colors.textSecondary }]}>İşlemci</Text>
+                                        <Text style={[styles.componentValue, { color: colors.text }]} numberOfLines={2}>{s.cpu}</Text>
+                                    </View>
+
+                                    {/* GPU */}
+                                    <View style={[styles.componentCard, { backgroundColor: colors.background }]}>
+                                        <View style={[styles.componentIcon, { backgroundColor: '#10B981' + '20' }]}>
+                                            <Text style={styles.componentEmoji}>🎮</Text>
+                                        </View>
+                                        <Text style={[styles.componentLabel, { color: colors.textSecondary }]}>Ekran Kartı</Text>
+                                        <Text style={[styles.componentValue, { color: colors.text }]} numberOfLines={2}>{s.gpu}</Text>
+                                    </View>
+
+                                    {/* RAM */}
+                                    <View style={[styles.componentCard, { backgroundColor: colors.background }]}>
+                                        <View style={[styles.componentIcon, { backgroundColor: '#3B82F6' + '20' }]}>
+                                            <Text style={styles.componentEmoji}>📊</Text>
+                                        </View>
+                                        <Text style={[styles.componentLabel, { color: colors.textSecondary }]}>Bellek</Text>
+                                        <Text style={[styles.componentValue, { color: colors.text }]} numberOfLines={2}>{s.ram}</Text>
+                                    </View>
+
+                                    {/* Storage */}
+                                    <View style={[styles.componentCard, { backgroundColor: colors.background }]}>
+                                        <View style={[styles.componentIcon, { backgroundColor: '#F59E0B' + '20' }]}>
+                                            <Text style={styles.componentEmoji}>💾</Text>
+                                        </View>
+                                        <Text style={[styles.componentLabel, { color: colors.textSecondary }]}>Depolama</Text>
+                                        <Text style={[styles.componentValue, { color: colors.text }]} numberOfLines={2}>{s.storage}</Text>
+                                    </View>
                                 </View>
 
-                                {s.notes ? (
-                                    <Text style={styles.notes}>{s.notes}</Text>
-                                ) : null}
+                                {/* Secondary Components */}
+                                <View style={[styles.secondarySection, { borderTopColor: colors.border }]}>
+                                    <View style={styles.secondaryItem}>
+                                        <Text style={styles.secondaryEmoji}>⚡</Text>
+                                        <Text style={[styles.secondaryText, { color: colors.text }]}>{s.psu}</Text>
+                                    </View>
+                                    <View style={styles.secondaryItem}>
+                                        <Text style={styles.secondaryEmoji}>📦</Text>
+                                        <Text style={[styles.secondaryText, { color: colors.text }]}>{s.pcCase}</Text>
+                                    </View>
+                                    <View style={styles.secondaryItem}>
+                                        <Text style={styles.secondaryEmoji}>🔧</Text>
+                                        <Text style={[styles.secondaryText, { color: colors.text }]}>{s.motherboard}</Text>
+                                    </View>
+                                </View>
+
+                                {/* Notes */}
+                                {s.notes && (
+                                    <View style={[styles.notesCard, { backgroundColor: colors.primary + '10' }]}>
+                                        <Text style={styles.notesIcon}>💡</Text>
+                                        <Text style={[styles.notesText, { color: colors.textSecondary }]}>{s.notes}</Text>
+                                    </View>
+                                )}
                             </View>
                         ))
                     )}
+                    <View style={{ height: 40 }} />
                 </ScrollView>
             )}
         </SafeAreaView>
@@ -297,143 +564,279 @@ const styles = StyleSheet.create({
         flex: 1,
         backgroundColor: COLORS.background,
     },
-    header: {
+    // Header Gradient
+    headerGradient: {
+        paddingTop: 20,
+        paddingBottom: 20,
         paddingHorizontal: SIZES.padding,
-        paddingTop: SIZES.padding,
-        paddingBottom: SIZES.base,
+        borderBottomLeftRadius: 24,
+        borderBottomRightRadius: 24,
     },
-    title: {
-        fontSize: SIZES.extraLarge,
-        fontWeight: 'bold',
-        color: COLORS.text,
+    headerContent: {
+        marginBottom: 16,
     },
-    subtitle: {
-        marginTop: 4,
-        color: COLORS.textSecondary,
-        fontSize: SIZES.font,
-    },
-    filterRow: {
+    headerRow: {
         flexDirection: 'row',
-        paddingHorizontal: SIZES.padding,
-        marginBottom: SIZES.base,
-        gap: 8,
+        alignItems: 'center',
     },
-    filterChip: {
-        paddingHorizontal: 12,
-        paddingVertical: 6,
-        borderRadius: 999,
-        borderWidth: 1,
-        borderColor: COLORS.border,
-        backgroundColor: COLORS.surface,
+    backButton: {
+        width: 40,
+        height: 40,
+        borderRadius: 20,
+        backgroundColor: 'rgba(255,255,255,0.2)',
+        justifyContent: 'center',
+        alignItems: 'center',
+        marginRight: 12,
     },
-    filterChipActive: {
-        backgroundColor: COLORS.primary,
-        borderColor: COLORS.primary,
+    headerTextContainer: {
+        flex: 1,
     },
-    filterChipText: {
-        color: COLORS.textSecondary,
-        fontSize: SIZES.small,
+    headerTitle: {
+        fontSize: 28,
+        fontWeight: 'bold',
+        color: '#FFFFFF',
+        marginBottom: 4,
     },
-    filterChipTextActive: {
-        color: '#FFF',
+    headerSubtitle: {
+        fontSize: 14,
+        color: 'rgba(255,255,255,0.8)',
+    },
+    // Modern Tabs
+    tabContainer: {
+        flexDirection: 'row',
+        gap: 12,
+    },
+    tab: {
+        flex: 1,
+        backgroundColor: 'rgba(255,255,255,0.15)',
+        borderRadius: 16,
+        padding: 14,
+        alignItems: 'center',
+    },
+    tabActive: {
+        backgroundColor: 'rgba(255,255,255,0.95)',
+    },
+    tabIcon: {
+        fontSize: 24,
+        marginBottom: 4,
+    },
+    tabText: {
+        fontSize: 14,
         fontWeight: '600',
+        color: 'rgba(255,255,255,0.9)',
     },
+    tabTextActive: {
+        color: '#6366F1',
+    },
+    tabDesc: {
+        fontSize: 11,
+        color: 'rgba(255,255,255,0.7)',
+        marginTop: 2,
+    },
+    tabDescActive: {
+        color: '#8B5CF6',
+    },
+    // Content
     content: {
         paddingHorizontal: SIZES.padding,
-        paddingBottom: SIZES.padding,
+        paddingTop: 20,
+        paddingBottom: 60,
     },
     loadingContainer: {
         flex: 1,
         justifyContent: 'center',
         alignItems: 'center',
+        gap: 12,
+    },
+    loadingText: {
+        fontSize: 14,
+    },
+    // Empty State
+    emptyContainer: {
+        alignItems: 'center',
+        paddingVertical: 60,
+    },
+    emptyIcon: {
+        fontSize: 48,
+        marginBottom: 16,
     },
     emptyText: {
-        color: COLORS.textSecondary,
-        fontSize: SIZES.font,
+        fontSize: 16,
         textAlign: 'center',
-        marginTop: SIZES.padding,
     },
-    card: {
-        backgroundColor: COLORS.surface,
-        borderRadius: SIZES.radius,
-        padding: SIZES.medium,
-        marginBottom: SIZES.medium,
+    // System Card
+    systemCard: {
+        borderRadius: 20,
+        padding: 20,
+        marginBottom: 20,
         borderWidth: 1,
-        borderColor: COLORS.border,
+        overflow: 'hidden',
     },
-    cardTitle: {
-        fontSize: SIZES.large,
+    cardBadge: {
+        position: 'absolute',
+        top: 0,
+        left: 0,
+        right: 0,
+        paddingVertical: 8,
+        alignItems: 'center',
+    },
+    cardBadgeText: {
+        color: '#FFFFFF',
+        fontSize: 12,
         fontWeight: 'bold',
-        color: COLORS.text,
+        letterSpacing: 1,
+    },
+    systemTitle: {
+        fontSize: 20,
+        fontWeight: 'bold',
+        marginTop: 32,
         marginBottom: 4,
     },
-    cardTag: {
-        fontSize: SIZES.small,
-        color: COLORS.primary,
-        marginBottom: SIZES.base,
+    systemCategory: {
+        fontSize: 13,
+        fontWeight: '600',
+        marginBottom: 16,
     },
-    specRow: {
+    // Component Grid
+    componentGrid: {
         flexDirection: 'row',
-        justifyContent: 'space-between',
-        marginVertical: 2,
+        flexWrap: 'wrap',
+        gap: 10,
+        marginBottom: 16,
     },
-    specLabel: {
-        color: COLORS.textSecondary,
-        fontSize: SIZES.small,
+    componentCard: {
+        width: '48%',
+        borderRadius: 14,
+        padding: 12,
     },
-    specValue: {
-        color: COLORS.text,
-        fontSize: SIZES.small,
+    componentIcon: {
+        width: 40,
+        height: 40,
+        borderRadius: 12,
+        alignItems: 'center',
+        justifyContent: 'center',
+        marginBottom: 8,
+    },
+    componentEmoji: {
+        fontSize: 20,
+    },
+    componentLabel: {
+        fontSize: 11,
+        marginBottom: 4,
+    },
+    componentValue: {
+        fontSize: 12,
+        fontWeight: '600',
+        lineHeight: 16,
+    },
+    // Secondary Components
+    secondarySection: {
+        borderTopWidth: 1,
+        paddingTop: 12,
+        gap: 8,
+    },
+    secondaryItem: {
+        flexDirection: 'row',
+        alignItems: 'center',
+    },
+    secondaryEmoji: {
+        fontSize: 16,
+        width: 30,
+    },
+    secondaryText: {
+        fontSize: 13,
         flex: 1,
-        textAlign: 'right',
-        marginLeft: 8,
     },
-    notes: {
-        marginTop: SIZES.base,
-        color: COLORS.textSecondary,
-        fontSize: SIZES.small,
+    // Notes
+    notesCard: {
+        flexDirection: 'row',
+        alignItems: 'flex-start',
+        marginTop: 12,
+        padding: 12,
+        borderRadius: 12,
     },
+    notesIcon: {
+        fontSize: 16,
+        marginRight: 8,
+    },
+    notesText: {
+        flex: 1,
+        fontSize: 13,
+        lineHeight: 18,
+    },
+    // Gate (Lock) Screen
     gateContainer: {
         flex: 1,
         justifyContent: 'center',
         alignItems: 'center',
         paddingHorizontal: SIZES.padding,
-        paddingBottom: SIZES.padding,
     },
     gateCard: {
         width: '100%',
-        backgroundColor: COLORS.surface,
-        borderRadius: SIZES.radius,
-        padding: SIZES.medium,
+        borderRadius: 24,
+        padding: 28,
         borderWidth: 1,
-        borderColor: COLORS.border,
+        alignItems: 'center',
+    },
+    gateIconContainer: {
+        width: 80,
+        height: 80,
+        borderRadius: 40,
+        backgroundColor: 'rgba(99, 102, 241, 0.1)',
+        alignItems: 'center',
+        justifyContent: 'center',
+        marginBottom: 20,
+    },
+    gateIcon: {
+        fontSize: 40,
     },
     gateTitle: {
-        fontSize: SIZES.large,
+        fontSize: 22,
         fontWeight: 'bold',
-        color: COLORS.text,
-        marginBottom: SIZES.base,
+        marginBottom: 12,
+        textAlign: 'center',
     },
     gateText: {
-        color: COLORS.textSecondary,
-        fontSize: SIZES.font,
-        marginBottom: SIZES.base,
+        fontSize: 14,
+        textAlign: 'center',
+        lineHeight: 22,
+        marginBottom: 20,
     },
-    gateCounter: {
-        color: COLORS.primary,
-        fontSize: SIZES.medium,
-        marginBottom: SIZES.medium,
+    progressContainer: {
+        width: '100%',
+        marginBottom: 20,
+    },
+    progressBar: {
+        height: 8,
+        borderRadius: 4,
+        overflow: 'hidden',
+        marginBottom: 8,
+    },
+    progressFill: {
+        height: '100%',
+        borderRadius: 4,
+    },
+    progressText: {
+        fontSize: 14,
+        fontWeight: '600',
+        textAlign: 'center',
     },
     gateButton: {
-        backgroundColor: COLORS.primary,
-        borderRadius: SIZES.radius,
-        paddingVertical: 12,
+        flexDirection: 'row',
         alignItems: 'center',
+        justifyContent: 'center',
+        width: '100%',
+        borderRadius: 16,
+        paddingVertical: 16,
+        gap: 8,
+    },
+    gateButtonIcon: {
+        fontSize: 18,
     },
     gateButtonText: {
         color: '#FFF',
-        fontSize: SIZES.medium,
-        fontWeight: '600',
+        fontSize: 16,
+        fontWeight: 'bold',
     },
 });
 

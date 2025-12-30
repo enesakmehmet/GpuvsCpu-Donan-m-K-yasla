@@ -1,9 +1,9 @@
-import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Modal, FlatList, ActivityIndicator, StatusBar } from 'react-native';
+import React, { useState, useEffect, useMemo } from 'react';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Modal, FlatList, ActivityIndicator, StatusBar, TextInput, KeyboardAvoidingView, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { COLORS, SIZES } from '../constants/theme';
-import { SelectionCard, VSBadge, ModernButton } from '../components';
+import { SelectionCard, VSBadge, ModernButton, AnimatedBar, ComparisonSkeleton } from '../components';
 import { getCPUs, compareCPUs } from '../services/api';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 import { useTheme } from '../context/ThemeContext';
@@ -18,7 +18,20 @@ const CPUCompareScreen = ({ navigation }) => {
     const [comparisonResult, setComparisonResult] = useState(null);
     const [modalVisible, setModalVisible] = useState(false);
     const [selectingSide, setSelectingSide] = useState(null);
+    const [comparing, setComparing] = useState(false);
+    const [searchQuery, setSearchQuery] = useState('');
 
+    // Filtrelenmiş CPU listesi
+    const filteredCpus = useMemo(() => {
+        if (!searchQuery.trim()) return cpus;
+        const query = searchQuery.toLowerCase();
+        return cpus.filter(cpu =>
+            cpu.model.toLowerCase().includes(query) ||
+            cpu.brand.toLowerCase().includes(query)
+        );
+    }, [cpus, searchQuery]);
+
+    // Initial load
     useEffect(() => {
         loadCPUs();
     }, []);
@@ -37,19 +50,25 @@ const CPUCompareScreen = ({ navigation }) => {
     const handleCompare = async () => {
         if (!leftCPU || !rightCPU) return;
 
-        setLoading(true);
+        setComparing(true);
+        // Reset result to show skeleton if needed, or keep it null
+        setComparisonResult(null);
+
         try {
             const result = await compareCPUs(leftCPU.slug, rightCPU.slug);
+            // Artificial delay for effect if response is instant (optional)
+            // setTimeout(() => setComparisonResult(result), 500);
             setComparisonResult(result);
         } catch (error) {
             console.error(error);
         } finally {
-            setLoading(false);
+            setComparing(false);
         }
     };
 
     const openSelectionModal = (side) => {
         setSelectingSide(side);
+        setSearchQuery(''); // Arama sıfırla
         setModalVisible(true);
     };
 
@@ -83,37 +102,23 @@ const CPUCompareScreen = ({ navigation }) => {
                 {/* Sol CPU */}
                 <View style={styles.barRow}>
                     <Text style={[styles.barLabel, { color: colors.textSecondary }]} numberOfLines={1}>{left.data.model}</Text>
-                    <View style={[styles.barContainer, { backgroundColor: colors.surfaceLight }]}>
-                        <View
-                            style={[
-                                styles.bar,
-                                {
-                                    width: `${Math.max((leftValue / maxValue) * 100, 5)}%`,
-                                    backgroundColor: leftValue >= rightValue ? color : colors.border
-                                },
-                                leftValue >= rightValue && styles.winningBar
-                            ]}
-                        />
-                        <Text style={[styles.barValue, { color: isDark ? '#FFF' : colors.text }]}>{leftValue || 'N/A'}</Text>
-                    </View>
+                    <AnimatedBar
+                        value={leftValue || 0}
+                        maxValue={maxValue}
+                        color={leftValue >= rightValue ? color : colors.border}
+                        delay={0}
+                    />
                 </View>
 
                 {/* Sağ CPU */}
                 <View style={styles.barRow}>
                     <Text style={[styles.barLabel, { color: colors.textSecondary }]} numberOfLines={1}>{right.data.model}</Text>
-                    <View style={[styles.barContainer, { backgroundColor: colors.surfaceLight }]}>
-                        <View
-                            style={[
-                                styles.bar,
-                                {
-                                    width: `${Math.max((rightValue / maxValue) * 100, 5)}%`,
-                                    backgroundColor: rightValue >= leftValue ? color : colors.border
-                                },
-                                rightValue >= leftValue && styles.winningBar
-                            ]}
-                        />
-                        <Text style={[styles.barValue, { color: isDark ? '#FFF' : colors.text }]}>{rightValue || 'N/A'}</Text>
-                    </View>
+                    <AnimatedBar
+                        value={rightValue || 0}
+                        maxValue={maxValue}
+                        color={rightValue >= leftValue ? color : colors.border}
+                        delay={200}
+                    />
                 </View>
             </View>
         );
@@ -244,13 +249,13 @@ const CPUCompareScreen = ({ navigation }) => {
                     title="KARŞILAŞTIR"
                     onPress={handleCompare}
                     disabled={!leftCPU || !rightCPU}
-                    loading={Boolean(loading && leftCPU && rightCPU)}
+                    loading={Boolean(comparing)}
                     gradientColors={['#00D9C0', '#00A896']}
                     style={styles.compareButton}
                 />
 
-                {loading ? (
-                    <ActivityIndicator size="large" color={COLORS.primary} style={{ marginTop: 20 }} />
+                {comparing ? (
+                    <ComparisonSkeleton />
                 ) : (
                     renderComparison()
                 )}
@@ -258,24 +263,59 @@ const CPUCompareScreen = ({ navigation }) => {
 
             {/* Modern Selection Modal */}
             <Modal visible={modalVisible} animationType="slide" transparent={true}>
-                <View style={styles.modalContainer}>
-                    <View style={styles.modalContent}>
-                        <View style={styles.modalHandle} />
-                        <View style={styles.modalHeader}>
+                <KeyboardAvoidingView
+                    behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+                    style={styles.modalContainer}
+                >
+                    <View style={[styles.modalContent, { backgroundColor: colors.surface }]}>
+                        <View style={[styles.modalHandle, { backgroundColor: colors.textSecondary }]} />
+                        <View style={[styles.modalHeader, { borderBottomColor: colors.border }]}>
                             <View>
-                                <Text style={styles.modalTitle}>İşlemci Seç</Text>
-                                <Text style={styles.modalSubtitle}>{cpus.length} işlemci mevcut</Text>
+                                <Text style={[styles.modalTitle, { color: colors.text }]}>İşlemci Seç</Text>
+                                <Text style={[styles.modalSubtitle, { color: colors.textSecondary }]}>
+                                    {filteredCpus.length} / {cpus.length} işlemci
+                                </Text>
                             </View>
-                            <TouchableOpacity onPress={() => setModalVisible(false)} style={styles.closeButton}>
-                                <MaterialCommunityIcons name="close" size={24} color={COLORS.text} />
+                            <TouchableOpacity onPress={() => setModalVisible(false)} style={[styles.closeButton, { backgroundColor: colors.surfaceLight }]}>
+                                <MaterialCommunityIcons name="close" size={24} color={colors.text} />
                             </TouchableOpacity>
                         </View>
+
+                        {/* Arama Kutusu */}
+                        <View style={[styles.searchContainer, { backgroundColor: colors.background, borderColor: colors.border }]}>
+                            <MaterialCommunityIcons name="magnify" size={22} color={colors.textSecondary} />
+                            <TextInput
+                                style={[styles.searchInput, { color: colors.text }]}
+                                placeholder="İşlemci ara... (örn: Ryzen, i7)"
+                                placeholderTextColor={colors.textSecondary}
+                                value={searchQuery}
+                                onChangeText={setSearchQuery}
+                                autoCapitalize="none"
+                                autoCorrect={false}
+                            />
+                            {searchQuery.length > 0 && (
+                                <TouchableOpacity onPress={() => setSearchQuery('')}>
+                                    <MaterialCommunityIcons name="close-circle" size={20} color={colors.textSecondary} />
+                                </TouchableOpacity>
+                            )}
+                        </View>
+
                         <FlatList
-                            data={cpus}
+                            data={filteredCpus}
                             keyExtractor={(item) => item.slug}
                             showsVerticalScrollIndicator={false}
+                            contentContainerStyle={{ paddingBottom: 40 }}
+                            keyboardShouldPersistTaps="handled"
+                            ListEmptyComponent={
+                                <View style={styles.emptySearch}>
+                                    <MaterialCommunityIcons name="magnify-close" size={48} color={colors.textSecondary} />
+                                    <Text style={[styles.emptySearchText, { color: colors.textSecondary }]}>
+                                        "{searchQuery}" için sonuç bulunamadı
+                                    </Text>
+                                </View>
+                            }
                             renderItem={({ item }) => (
-                                <TouchableOpacity style={styles.modalItem} onPress={() => selectCPU(item)}>
+                                <TouchableOpacity style={[styles.modalItem, { backgroundColor: colors.background }]} onPress={() => selectCPU(item)}>
                                     <View style={[
                                         styles.modalItemIcon,
                                         { backgroundColor: item.brand === 'AMD' ? 'rgba(237,28,36,0.15)' : 'rgba(0,113,197,0.15)' }
@@ -290,14 +330,14 @@ const CPUCompareScreen = ({ navigation }) => {
                                         <Text style={[styles.modalItemBrand, { color: item.brand === 'AMD' ? '#ED1C24' : '#0071C5' }]}>
                                             {item.brand}
                                         </Text>
-                                        <Text style={styles.modalItemText}>{item.model}</Text>
+                                        <Text style={[styles.modalItemText, { color: colors.text }]}>{item.model}</Text>
                                     </View>
-                                    <MaterialCommunityIcons name="chevron-right" size={20} color={COLORS.textSecondary} />
+                                    <MaterialCommunityIcons name="chevron-right" size={20} color={colors.textSecondary} />
                                 </TouchableOpacity>
                             )}
                         />
                     </View>
-                </View>
+                </KeyboardAvoidingView>
             </Modal>
         </SafeAreaView>
     );
@@ -553,6 +593,33 @@ const styles = StyleSheet.create({
         color: COLORS.text,
         fontSize: SIZES.medium,
         fontWeight: '600',
+    },
+    // Arama stilleri
+    searchContainer: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        marginHorizontal: SIZES.medium,
+        marginVertical: SIZES.base,
+        paddingHorizontal: SIZES.medium,
+        paddingVertical: 12,
+        borderRadius: 12,
+        borderWidth: 1,
+    },
+    searchInput: {
+        flex: 1,
+        marginLeft: 10,
+        fontSize: 16,
+        paddingVertical: 0,
+    },
+    emptySearch: {
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingVertical: 60,
+    },
+    emptySearchText: {
+        marginTop: 12,
+        fontSize: 14,
+        textAlign: 'center',
     },
 });
 

@@ -64,11 +64,9 @@ export async function registerForPushNotificationsAsync() {
 
     // Expo Push Token al
     try {
-        const tokenData = await Notifications.getExpoPushTokenAsync({
-            projectId: '8622fb10-e76e-4545-848d-066e29256b4a', // EAS Project ID
-        });
+        const tokenData = await Notifications.getExpoPushTokenAsync();
         token = tokenData.data;
-        console.log('Expo Push Token:', token);
+        console.log('Expo Push Token (Generated):', token);
 
         // Token'ı local storage'a kaydet
         await AsyncStorage.setItem(PUSH_TOKEN_KEY, token);
@@ -86,7 +84,28 @@ export async function registerForPushNotificationsAsync() {
 // Push token'ı sunucuya gönder
 async function sendPushTokenToServer(token) {
     try {
-        const deviceId = await AsyncStorage.getItem('device_unique_id_v1');
+        // Gerçek cihaz ID'sini al (App.js ile aynı mantık)
+        const DEVICE_ID_KEY = 'device_unique_id_v2';
+        let deviceId = await AsyncStorage.getItem(DEVICE_ID_KEY);
+
+        // Device ID yoksa gerçek ID'yi al
+        if (!deviceId) {
+            if (Platform.OS === 'ios') {
+                // expo-application'dan import edilmeli
+                const Application = require('expo-application');
+                deviceId = await Application.getIosIdForVendorAsync();
+            } else if (Platform.OS === 'android') {
+                const Application = require('expo-application');
+                deviceId = Application.getAndroidId();
+            }
+
+            // Fallback
+            if (!deviceId) {
+                deviceId = generateUUID();
+            }
+
+            await AsyncStorage.setItem(DEVICE_ID_KEY, deviceId);
+        }
 
         const response = await fetch(`${API_URL}/push-tokens`, {
             method: 'POST',
@@ -139,8 +158,12 @@ export function setupNotificationListeners(onNotificationReceived, onNotificatio
     });
 
     return () => {
-        Notifications.removeNotificationSubscription(notificationListener);
-        Notifications.removeNotificationSubscription(responseListener);
+        if (notificationListener) {
+            notificationListener.remove();
+        }
+        if (responseListener) {
+            responseListener.remove();
+        }
     };
 }
 
@@ -154,5 +177,13 @@ export async function sendLocalNotification(title, body, data = {}) {
             sound: 'default',
         },
         trigger: null, // Hemen gönder
+    });
+}
+
+// Basit UUID oluşturucu
+function generateUUID() {
+    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function (c) {
+        var r = Math.random() * 16 | 0, v = c == 'x' ? r : (r & 0x3 | 0x8);
+        return v.toString(16);
     });
 }

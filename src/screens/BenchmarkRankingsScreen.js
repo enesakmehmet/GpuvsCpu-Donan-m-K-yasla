@@ -7,18 +7,27 @@ import {
     TouchableOpacity,
     ActivityIndicator,
     RefreshControl,
+    StatusBar,
+    Modal,
+    Animated,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import api from '../services/api';
+import { useTheme } from '../context/ThemeContext';
+import { COLORS } from '../constants/theme';
 
 const BenchmarkRankingsScreen = ({ navigation }) => {
+    const { colors, theme } = useTheme();
+    const isDark = theme === 'dark';
     const [activeTab, setActiveTab] = useState('gpu');
     const [category, setCategory] = useState('general');
     const [rankings, setRankings] = useState([]);
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
+    const [selectedItem, setSelectedItem] = useState(null);
+    const [modalVisible, setModalVisible] = useState(false);
 
     const categories = [
         { key: 'general', label: 'Genel', icon: '📊' },
@@ -53,7 +62,7 @@ const BenchmarkRankingsScreen = ({ navigation }) => {
         if (rank === 1) return ['#FFD700', '#FFA500'];
         if (rank === 2) return ['#C0C0C0', '#A0A0A0'];
         if (rank === 3) return ['#CD7F32', '#B8860B'];
-        return ['#6366F1', '#8B5CF6'];
+        return [colors.primary, colors.primaryDark];
     };
 
     const formatScore = (score) => {
@@ -70,8 +79,23 @@ const BenchmarkRankingsScreen = ({ navigation }) => {
 
         return (
             <TouchableOpacity
-                style={[styles.rankingItem, isTopThree && styles.topThreeItem]}
+                style={[
+                    styles.rankingItem,
+                    {
+                        backgroundColor: colors.surface,
+                        borderColor: colors.border
+                    },
+                    isTopThree && {
+                        backgroundColor: isDark ? 'rgba(99, 102, 241, 0.1)' : colors.primary + '10',
+                        borderColor: colors.primary + '40'
+                    }
+                ]}
                 activeOpacity={0.7}
+                onPress={() => {
+                    console.log('GPU/CPU Data:', JSON.stringify(data, null, 2));
+                    setSelectedItem({ ...item, data, type: activeTab });
+                    setModalVisible(true);
+                }}
             >
                 <LinearGradient
                     colors={getRankBadgeColor(item.rank)}
@@ -83,54 +107,68 @@ const BenchmarkRankingsScreen = ({ navigation }) => {
                 </LinearGradient>
 
                 <View style={styles.rankingInfo}>
-                    <Text style={styles.brandName}>{data.brand}</Text>
-                    <Text style={styles.modelName}>{data.model}</Text>
+                    <Text style={[styles.brandName, { color: colors.textSecondary }]}>{data.brand}</Text>
+                    <Text style={[styles.modelName, { color: colors.text }]}>{data.model}</Text>
                     {item.description && (
-                        <Text style={styles.description}>{item.description}</Text>
+                        <Text style={[styles.description, { color: colors.textMuted }]}>{item.description}</Text>
                     )}
                 </View>
 
                 <View style={styles.scoreContainer}>
-                    <Text style={styles.scoreValue}>{formatScore(item.score)}</Text>
-                    <Text style={styles.scoreLabel}>puan</Text>
+                    <Text style={[styles.scoreValue, { color: COLORS.success }]}>{formatScore(item.score)}</Text>
+                    <Text style={[styles.scoreLabel, { color: colors.textSecondary }]}>puan</Text>
                 </View>
             </TouchableOpacity>
         );
     };
 
     return (
-        <SafeAreaView style={styles.container} edges={['top']}>
-            <LinearGradient
-                colors={['#0F172A', '#1E293B', '#0F172A']}
-                style={styles.gradient}
-            >
+        <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]} edges={['top']}>
+            <StatusBar barStyle={isDark ? "light-content" : "dark-content"} backgroundColor={colors.background} />
+            <View style={styles.content}>
                 {/* Header */}
-                <View style={styles.header}>
+                <View style={[styles.header, { borderBottomColor: colors.border }]}>
                     <TouchableOpacity
-                        style={styles.backButton}
+                        style={[styles.backButton, { backgroundColor: colors.surfaceLight }]}
                         onPress={() => navigation.goBack()}
                     >
-                        <Ionicons name="arrow-back" size={24} color="#fff" />
+                        <Ionicons name="arrow-back" size={24} color={colors.text} />
                     </TouchableOpacity>
-                    <Text style={styles.title}>🏆 Benchmark Sıralaması</Text>
+                    <Text style={[styles.title, { color: colors.text }]}>🏆 Benchmark Sıralaması</Text>
                     <View style={styles.placeholder} />
                 </View>
 
                 {/* Tab Buttons */}
                 <View style={styles.tabContainer}>
                     <TouchableOpacity
-                        style={[styles.tabButton, activeTab === 'gpu' && styles.tabButtonActive]}
+                        style={[
+                            styles.tabButton,
+                            { backgroundColor: colors.surfaceLight },
+                            activeTab === 'gpu' && { backgroundColor: colors.primary }
+                        ]}
                         onPress={() => setActiveTab('gpu')}
                     >
-                        <Text style={[styles.tabText, activeTab === 'gpu' && styles.tabTextActive]}>
+                        <Text style={[
+                            styles.tabText,
+                            { color: colors.textSecondary },
+                            activeTab === 'gpu' && { color: '#fff' } // Primary on white is readable
+                        ]}>
                             🎮 GPU
                         </Text>
                     </TouchableOpacity>
                     <TouchableOpacity
-                        style={[styles.tabButton, activeTab === 'cpu' && styles.tabButtonActive]}
+                        style={[
+                            styles.tabButton,
+                            { backgroundColor: colors.surfaceLight },
+                            activeTab === 'cpu' && { backgroundColor: colors.primary }
+                        ]}
                         onPress={() => setActiveTab('cpu')}
                     >
-                        <Text style={[styles.tabText, activeTab === 'cpu' && styles.tabTextActive]}>
+                        <Text style={[
+                            styles.tabText,
+                            { color: colors.textSecondary },
+                            activeTab === 'cpu' && { color: '#fff' }
+                        ]}>
                             💻 CPU
                         </Text>
                     </TouchableOpacity>
@@ -143,7 +181,12 @@ const BenchmarkRankingsScreen = ({ navigation }) => {
                             key={cat.key}
                             style={[
                                 styles.categoryButton,
-                                category === cat.key && styles.categoryButtonActive,
+                                { backgroundColor: colors.surfaceLight },
+                                category === cat.key && {
+                                    backgroundColor: colors.primary + '20',
+                                    borderColor: colors.primary,
+                                    borderWidth: 1
+                                },
                             ]}
                             onPress={() => setCategory(cat.key)}
                         >
@@ -151,7 +194,8 @@ const BenchmarkRankingsScreen = ({ navigation }) => {
                             <Text
                                 style={[
                                     styles.categoryText,
-                                    category === cat.key && styles.categoryTextActive,
+                                    { color: colors.textSecondary },
+                                    category === cat.key && { color: colors.primary },
                                 ]}
                             >
                                 {cat.label}
@@ -163,13 +207,13 @@ const BenchmarkRankingsScreen = ({ navigation }) => {
                 {/* Rankings List */}
                 {loading ? (
                     <View style={styles.loadingContainer}>
-                        <ActivityIndicator size="large" color="#6366F1" />
-                        <Text style={styles.loadingText}>Yükleniyor...</Text>
+                        <ActivityIndicator size="large" color={colors.primary} />
+                        <Text style={[styles.loadingText, { color: colors.textSecondary }]}>Yükleniyor...</Text>
                     </View>
                 ) : rankings.length === 0 ? (
                     <View style={styles.emptyContainer}>
                         <Text style={styles.emptyIcon}>📋</Text>
-                        <Text style={styles.emptyText}>
+                        <Text style={[styles.emptyText, { color: colors.textSecondary }]}>
                             Bu kategoride henüz sıralama bulunmuyor.
                         </Text>
                     </View>
@@ -178,19 +222,149 @@ const BenchmarkRankingsScreen = ({ navigation }) => {
                         data={rankings}
                         keyExtractor={(item, index) => `${activeTab}-${index}`}
                         renderItem={renderRankingItem}
-                        contentContainerStyle={styles.listContent}
+                        contentContainerStyle={{ paddingBottom: 40 }}
                         showsVerticalScrollIndicator={false}
                         refreshControl={
                             <RefreshControl
                                 refreshing={refreshing}
                                 onRefresh={onRefresh}
-                                tintColor="#6366F1"
-                                colors={['#6366F1']}
+                                tintColor={colors.primary}
+                                colors={[colors.primary]}
                             />
                         }
                     />
                 )}
-            </LinearGradient>
+            </View>
+
+            {/* Detail Modal */}
+            <Modal
+                visible={modalVisible}
+                animationType="fade"
+                transparent
+                onRequestClose={() => setModalVisible(false)}
+            >
+                <TouchableOpacity
+                    style={styles.modalOverlay}
+                    activeOpacity={1}
+                    onPress={() => setModalVisible(false)}
+                >
+                    <View style={[styles.modalContent, { backgroundColor: colors.surface }]}>
+                        {selectedItem && (
+                            <>
+                                <View style={styles.modalHeader}>
+                                    <Text style={styles.modalEmoji}>
+                                        {selectedItem.type === 'gpu' ? '🎮' : '🖥️'}
+                                    </Text>
+                                    <View>
+                                        <Text style={[styles.modalBrand, { color: colors.textSecondary }]}>
+                                            {selectedItem.data.brand}
+                                        </Text>
+                                        <Text style={[styles.modalModel, { color: colors.text }]}>
+                                            {selectedItem.data.model}
+                                        </Text>
+                                    </View>
+                                </View>
+
+                                <View style={[styles.modalDivider, { backgroundColor: colors.border }]} />
+
+                                <View style={styles.modalSpecs}>
+                                    {selectedItem.type === 'gpu' ? (
+                                        <>
+                                            {selectedItem.data.vramGB && (
+                                                <View style={styles.specRow}>
+                                                    <Text style={styles.specIcon}>💾</Text>
+                                                    <Text style={[styles.specLabel, { color: colors.textSecondary }]}>VRAM</Text>
+                                                    <Text style={[styles.specValue, { color: colors.text }]}>{selectedItem.data.vramGB} GB {selectedItem.data.vramType || ''}</Text>
+                                                </View>
+                                            )}
+                                            {selectedItem.data.cudaCores && (
+                                                <View style={styles.specRow}>
+                                                    <Text style={styles.specIcon}>⚙️</Text>
+                                                    <Text style={[styles.specLabel, { color: colors.textSecondary }]}>CUDA Cores</Text>
+                                                    <Text style={[styles.specValue, { color: colors.text }]}>{selectedItem.data.cudaCores.toLocaleString()}</Text>
+                                                </View>
+                                            )}
+                                            {selectedItem.data.baseClock && (
+                                                <View style={styles.specRow}>
+                                                    <Text style={styles.specIcon}>⚡</Text>
+                                                    <Text style={[styles.specLabel, { color: colors.textSecondary }]}>Base Clock</Text>
+                                                    <Text style={[styles.specValue, { color: colors.text }]}>{selectedItem.data.baseClock} MHz</Text>
+                                                </View>
+                                            )}
+                                            {selectedItem.data.boostClock && (
+                                                <View style={styles.specRow}>
+                                                    <Text style={styles.specIcon}>🚀</Text>
+                                                    <Text style={[styles.specLabel, { color: colors.textSecondary }]}>Boost Clock</Text>
+                                                    <Text style={[styles.specValue, { color: colors.text }]}>{selectedItem.data.boostClock} MHz</Text>
+                                                </View>
+                                            )}
+                                            {selectedItem.data.tdp && (
+                                                <View style={styles.specRow}>
+                                                    <Text style={styles.specIcon}>🔌</Text>
+                                                    <Text style={[styles.specLabel, { color: colors.textSecondary }]}>TDP</Text>
+                                                    <Text style={[styles.specValue, { color: colors.text }]}>{selectedItem.data.tdp}W</Text>
+                                                </View>
+                                            )}
+                                        </>
+                                    ) : (
+                                        <>
+                                            {selectedItem.data.cores && (
+                                                <View style={styles.specRow}>
+                                                    <Text style={styles.specIcon}>💎</Text>
+                                                    <Text style={[styles.specLabel, { color: colors.textSecondary }]}>Çekirdek</Text>
+                                                    <Text style={[styles.specValue, { color: colors.text }]}>{selectedItem.data.cores}</Text>
+                                                </View>
+                                            )}
+                                            {selectedItem.data.threads && (
+                                                <View style={styles.specRow}>
+                                                    <Text style={styles.specIcon}>🔀</Text>
+                                                    <Text style={[styles.specLabel, { color: colors.textSecondary }]}>Thread</Text>
+                                                    <Text style={[styles.specValue, { color: colors.text }]}>{selectedItem.data.threads}</Text>
+                                                </View>
+                                            )}
+                                            {selectedItem.data.baseClockMHz && (
+                                                <View style={styles.specRow}>
+                                                    <Text style={styles.specIcon}>⚡</Text>
+                                                    <Text style={[styles.specLabel, { color: colors.textSecondary }]}>Base Clock</Text>
+                                                    <Text style={[styles.specValue, { color: colors.text }]}>{selectedItem.data.baseClockMHz} MHz</Text>
+                                                </View>
+                                            )}
+                                            {selectedItem.data.boostClockMHz && (
+                                                <View style={styles.specRow}>
+                                                    <Text style={styles.specIcon}>🚀</Text>
+                                                    <Text style={[styles.specLabel, { color: colors.textSecondary }]}>Boost Clock</Text>
+                                                    <Text style={[styles.specValue, { color: colors.text }]}>{selectedItem.data.boostClockMHz} MHz</Text>
+                                                </View>
+                                            )}
+                                            {selectedItem.data.tdp && (
+                                                <View style={styles.specRow}>
+                                                    <Text style={styles.specIcon}>🔌</Text>
+                                                    <Text style={[styles.specLabel, { color: colors.textSecondary }]}>TDP</Text>
+                                                    <Text style={[styles.specValue, { color: colors.text }]}>{selectedItem.data.tdp}W</Text>
+                                                </View>
+                                            )}
+                                        </>
+                                    )}
+                                </View>
+
+                                <View style={[styles.scoreBox, { backgroundColor: colors.primary + '15' }]}>
+                                    <Text style={[styles.scoreBoxLabel, { color: colors.textSecondary }]}>Benchmark Puanı</Text>
+                                    <Text style={[styles.scoreBoxValue, { color: colors.primary }]}>
+                                        {formatScore(selectedItem.score)}
+                                    </Text>
+                                </View>
+
+                                <TouchableOpacity
+                                    style={[styles.closeButton, { backgroundColor: colors.primary }]}
+                                    onPress={() => setModalVisible(false)}
+                                >
+                                    <Text style={styles.closeButtonText}>Kapat</Text>
+                                </TouchableOpacity>
+                            </>
+                        )}
+                    </View>
+                </TouchableOpacity>
+            </Modal>
         </SafeAreaView>
     );
 };
@@ -198,9 +372,8 @@ const BenchmarkRankingsScreen = ({ navigation }) => {
 const styles = StyleSheet.create({
     container: {
         flex: 1,
-        backgroundColor: '#0F172A',
     },
-    gradient: {
+    content: {
         flex: 1,
     },
     header: {
@@ -209,19 +382,18 @@ const styles = StyleSheet.create({
         justifyContent: 'space-between',
         paddingHorizontal: 16,
         paddingVertical: 12,
+        // Removed paddingBottom as it might be handled by container or content
     },
     backButton: {
         width: 40,
         height: 40,
         borderRadius: 20,
-        backgroundColor: 'rgba(255,255,255,0.1)',
         alignItems: 'center',
         justifyContent: 'center',
     },
     title: {
         fontSize: 20,
         fontWeight: '700',
-        color: '#fff',
     },
     placeholder: {
         width: 40,
@@ -236,19 +408,11 @@ const styles = StyleSheet.create({
         flex: 1,
         paddingVertical: 12,
         borderRadius: 12,
-        backgroundColor: 'rgba(255,255,255,0.05)',
         alignItems: 'center',
-    },
-    tabButtonActive: {
-        backgroundColor: '#6366F1',
     },
     tabText: {
         fontSize: 16,
         fontWeight: '600',
-        color: '#94A3B8',
-    },
-    tabTextActive: {
-        color: '#fff',
     },
     categoryContainer: {
         flexDirection: 'row',
@@ -262,24 +426,16 @@ const styles = StyleSheet.create({
         paddingHorizontal: 14,
         paddingVertical: 8,
         borderRadius: 20,
-        backgroundColor: 'rgba(255,255,255,0.05)',
         gap: 6,
-    },
-    categoryButtonActive: {
-        backgroundColor: 'rgba(99, 102, 241, 0.2)',
         borderWidth: 1,
-        borderColor: '#6366F1',
+        borderColor: 'transparent',
     },
     categoryIcon: {
         fontSize: 14,
     },
     categoryText: {
         fontSize: 13,
-        color: '#94A3B8',
         fontWeight: '500',
-    },
-    categoryTextActive: {
-        color: '#A5B4FC',
     },
     listContent: {
         paddingHorizontal: 16,
@@ -288,16 +444,10 @@ const styles = StyleSheet.create({
     rankingItem: {
         flexDirection: 'row',
         alignItems: 'center',
-        backgroundColor: 'rgba(255,255,255,0.03)',
         borderRadius: 16,
         padding: 14,
         marginBottom: 10,
         borderWidth: 1,
-        borderColor: 'rgba(255,255,255,0.05)',
-    },
-    topThreeItem: {
-        backgroundColor: 'rgba(99, 102, 241, 0.1)',
-        borderColor: 'rgba(99, 102, 241, 0.3)',
     },
     rankBadge: {
         width: 50,
@@ -317,19 +467,16 @@ const styles = StyleSheet.create({
     },
     brandName: {
         fontSize: 12,
-        color: '#94A3B8',
         textTransform: 'uppercase',
         letterSpacing: 0.5,
     },
     modelName: {
         fontSize: 16,
         fontWeight: '700',
-        color: '#F1F5F9',
         marginTop: 2,
     },
     description: {
         fontSize: 12,
-        color: '#64748B',
         marginTop: 4,
         fontStyle: 'italic',
     },
@@ -339,11 +486,9 @@ const styles = StyleSheet.create({
     scoreValue: {
         fontSize: 20,
         fontWeight: '800',
-        color: '#10B981',
     },
     scoreLabel: {
         fontSize: 11,
-        color: '#64748B',
         marginTop: 2,
     },
     loadingContainer: {
@@ -353,7 +498,6 @@ const styles = StyleSheet.create({
     },
     loadingText: {
         marginTop: 12,
-        color: '#94A3B8',
         fontSize: 14,
     },
     emptyContainer: {
@@ -368,8 +512,91 @@ const styles = StyleSheet.create({
     },
     emptyText: {
         fontSize: 16,
-        color: '#64748B',
         textAlign: 'center',
+    },
+    // Modal styles
+    modalOverlay: {
+        flex: 1,
+        backgroundColor: 'rgba(0,0,0,0.5)',
+        justifyContent: 'center',
+        alignItems: 'center',
+        padding: 20,
+    },
+    modalContent: {
+        borderRadius: 20,
+        padding: 24,
+        width: '100%',
+        maxWidth: 340,
+        shadowColor: '#000',
+        shadowOpacity: 0.3,
+        shadowRadius: 20,
+        shadowOffset: { width: 0, height: 10 },
+        elevation: 20,
+    },
+    modalHeader: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        marginBottom: 16,
+    },
+    modalEmoji: {
+        fontSize: 40,
+        marginRight: 12,
+    },
+    modalBrand: {
+        fontSize: 12,
+        fontWeight: '500',
+    },
+    modalModel: {
+        fontSize: 18,
+        fontWeight: 'bold',
+    },
+    modalDivider: {
+        height: 1,
+        marginVertical: 16,
+    },
+    modalSpecs: {
+        marginBottom: 16,
+    },
+    specRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingVertical: 8,
+    },
+    specIcon: {
+        fontSize: 18,
+        width: 30,
+    },
+    specLabel: {
+        flex: 1,
+        fontSize: 14,
+    },
+    specValue: {
+        fontSize: 14,
+        fontWeight: '600',
+    },
+    scoreBox: {
+        borderRadius: 12,
+        padding: 16,
+        alignItems: 'center',
+        marginBottom: 16,
+    },
+    scoreBoxLabel: {
+        fontSize: 12,
+        marginBottom: 4,
+    },
+    scoreBoxValue: {
+        fontSize: 28,
+        fontWeight: 'bold',
+    },
+    closeButton: {
+        borderRadius: 12,
+        paddingVertical: 14,
+        alignItems: 'center',
+    },
+    closeButtonText: {
+        color: '#fff',
+        fontSize: 16,
+        fontWeight: '600',
     },
 });
 

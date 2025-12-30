@@ -2,32 +2,38 @@
   "expo": {
     "name": "Donanım Kıyasla",
     "slug": "donanim-kiyasla",
-    "version": "1.0.0",
+    "version": "1.3.7",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "newArchEnabled": true,
     "splash": {
-      "image": "./assets/splash-icon.png",
+      "image": "./assets/icon.png",
       "resizeMode": "contain",
       "backgroundColor": "#020617"
     },
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.enes.donanimkiyasla",
+      "icon": "./assets/icon.png",
       "infoPlist": {
         "UIBackgroundModes": [
+          "remote-notification",
           "remote-notification"
-        ]
-      }
+        ],
+        "ITSAppUsesNonExemptEncryption": false
+      },
+      "buildNumber": "12"
     },
     "android": {
       "package": "com.enes.donanimkiyasla",
-      "versionCode": 1,
+      "versionCode": 12,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#020617"
       },
+      "icon": "./assets/icon.png",
       "edgeToEdgeEnabled": true,
       "config": {
         "googleMobileAdsAppId": "ca-app-pub-7294356781694753~9807911091"
@@ -63,9 +69,9 @@
     ],
     "extra": {
       "eas": {
-        "projectId": "8622fb10-e76e-4545-848d-066e29256b4a"
+        "projectId": "0b256c1e-3e0a-42f7-ad5c-425de07fd619"
       }
     },
-    "owner": "sanane53"
+    "owner": "enes120"
   }
 }

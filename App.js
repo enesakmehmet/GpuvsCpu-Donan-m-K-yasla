@@ -12,22 +12,45 @@ import {
   registerForPushNotificationsAsync,
   setupNotificationListeners
 } from './src/services/pushNotifications';
+import { useInterstitialAd } from './src/components/InterstitialAd';
 
 const TERMS_KEY = 'termsAccepted_v1';
-const DEVICE_ID_KEY = 'device_unique_id_v1';
+const DEVICE_ID_KEY = 'device_unique_id_v2'; // v2 - gerçek cihaz ID'si
 
 // Benzersiz cihaz ID'si oluştur veya al
 const getOrCreateDeviceId = async () => {
   try {
+    // Önce cache'den kontrol et
     let deviceId = await AsyncStorage.getItem(DEVICE_ID_KEY);
-    if (!deviceId) {
-      // Benzersiz ID oluştur
-      deviceId = `${Platform.OS}_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
-      await AsyncStorage.setItem(DEVICE_ID_KEY, deviceId);
+    if (deviceId) {
+      return deviceId;
     }
+
+    // Gerçek cihaz ID'sini al
+    if (Platform.OS === 'ios') {
+      // iOS: Vendor ID - uygulama silinse bile aynı vendor için aynı kalır
+      deviceId = await Application.getIosIdForVendorAsync();
+    } else if (Platform.OS === 'android') {
+      // Android: Android ID - cihaza özgü benzersiz ID
+      deviceId = Application.getAndroidId();
+    }
+
+    // Eğer gerçek ID alınamazsa fallback kullan
+    if (!deviceId) {
+      deviceId = `${Platform.OS}_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+    }
+
+    // Cache'e kaydet
+    await AsyncStorage.setItem(DEVICE_ID_KEY, deviceId);
     return deviceId;
   } catch (e) {
-    return `fallback_${Date.now()}`;
+    console.log('Device ID error:', e);
+    // Fallback
+    const fallbackId = `fallback_${Date.now()}`;
+    try {
+      await AsyncStorage.setItem(DEVICE_ID_KEY, fallbackId);
+    } catch { }
+    return fallbackId;
   }
 };
 
@@ -104,6 +127,9 @@ export default function App() {
 
     return unsubscribe;
   }, []);
+
+  // Interstitial reklamları başlat (10 dakikada bir)
+  useInterstitialAd();
 
   const handleAccept = async () => {
     try {

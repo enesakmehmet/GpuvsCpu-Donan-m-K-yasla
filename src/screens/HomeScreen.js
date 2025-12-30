@@ -1,13 +1,16 @@
-import React, { useEffect, useState, useRef } from 'react';
+import React, { useEffect, useState, useRef, useCallback } from 'react';
 import { View, Text, StyleSheet, ScrollView, StatusBar, TouchableOpacity, Modal, Animated } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SIZES } from '../constants/theme';
 import { useTheme } from '../context/ThemeContext';
 import { GradientCard } from '../components';
 import { getNotifications } from '../services/api';
 import AdBanner from '../components/AdBanner';
+
+const LAST_SEEN_NOTIFICATIONS_KEY = '@lastSeenNotificationsDate';
 
 function createStyles(colors) {
     return StyleSheet.create({
@@ -212,17 +215,99 @@ function createStyles(colors) {
             color: colors.textSecondary,
             fontSize: SIZES.small,
         },
+        devModalOverlay: {
+            flex: 1,
+            backgroundColor: 'rgba(0,0,0,0.5)',
+            justifyContent: 'center',
+            alignItems: 'center',
+        },
+        devModalCard: {
+            backgroundColor: colors.surface,
+            borderRadius: SIZES.radius * 2,
+            padding: SIZES.padding * 1.5,
+            alignItems: 'center',
+            minWidth: 220,
+            shadowColor: '#000',
+            shadowOpacity: 0.3,
+            shadowRadius: 20,
+            shadowOffset: { width: 0, height: 10 },
+            elevation: 20,
+        },
+        devEmoji: {
+            fontSize: 48,
+            marginBottom: SIZES.base,
+        },
+        devLabel: {
+            fontSize: SIZES.small,
+            color: colors.textSecondary,
+            marginBottom: 4,
+        },
+        devName: {
+            fontSize: SIZES.large,
+            fontWeight: 'bold',
+            color: colors.text,
+        },
     });
 }
 
 const HomeScreen = ({ navigation }) => {
     const [notifications, setNotifications] = useState([]);
     const [notifModalVisible, setNotifModalVisible] = useState(false);
+    const [devModalVisible, setDevModalVisible] = useState(false);
+    const [lastSeenDate, setLastSeenDate] = useState(null);
     const { theme, toggleTheme, colors } = useTheme();
 
     const styles = React.useMemo(() => createStyles(colors), [colors]);
 
     const slideAnim = useRef(new Animated.Value(320)).current;
+    const devScaleAnim = useRef(new Animated.Value(0)).current;
+
+    // Animated counters
+    const [gpuCount, setGpuCount] = useState(0);
+    const [cpuCount, setCpuCount] = useState(0);
+    const [accuracyCount, setAccuracyCount] = useState(0);
+
+    // Counter animation on mount
+    useEffect(() => {
+        const duration = 1500; // 1.5 seconds
+        const steps = 30;
+        const gpuTarget = 70;
+        const cpuTarget = 50;
+        const accuracyTarget = 100;
+
+        let step = 0;
+        const interval = setInterval(() => {
+            step++;
+            const progress = step / steps;
+            // Easing function for smooth animation
+            const eased = 1 - Math.pow(1 - progress, 3);
+
+            setGpuCount(Math.round(gpuTarget * eased));
+            setCpuCount(Math.round(cpuTarget * eased));
+            setAccuracyCount(Math.round(accuracyTarget * eased));
+
+            if (step >= steps) {
+                clearInterval(interval);
+            }
+        }, duration / steps);
+
+        return () => clearInterval(interval);
+    }, []);
+
+    // Son görülen tarihi yükle
+    useEffect(() => {
+        const loadLastSeen = async () => {
+            try {
+                const stored = await AsyncStorage.getItem(LAST_SEEN_NOTIFICATIONS_KEY);
+                if (stored) {
+                    setLastSeenDate(new Date(stored));
+                }
+            } catch (e) {
+                console.error('LastSeen load error:', e);
+            }
+        };
+        loadLastSeen();
+    }, []);
 
     useEffect(() => {
         if (notifModalVisible) {
@@ -248,7 +333,24 @@ const HomeScreen = ({ navigation }) => {
         load();
     }, []);
 
-    const badgeCount = notifications.length;
+    // Bildirimleri görüldü olarak işaretle
+    const markNotificationsAsRead = useCallback(async () => {
+        try {
+            const now = new Date().toISOString();
+            await AsyncStorage.setItem(LAST_SEEN_NOTIFICATIONS_KEY, now);
+            setLastSeenDate(new Date(now));
+        } catch (e) {
+            console.error('Mark as read error:', e);
+        }
+    }, []);
+
+    // Okunmamış bildirim sayısını hesapla
+    const badgeCount = React.useMemo(() => {
+        if (!lastSeenDate) {
+            return notifications.length;
+        }
+        return notifications.filter(n => new Date(n.createdAt) > lastSeenDate).length;
+    }, [notifications, lastSeenDate]);
 
     return (
         <SafeAreaView style={styles.container}>
@@ -260,7 +362,7 @@ const HomeScreen = ({ navigation }) => {
             {/* Header */}
             <View style={styles.header}>
                 <View style={styles.headerTopRow}>
-                    <View style={styles.logoRow}>
+                    <TouchableOpacity style={styles.logoRow} onPress={() => setDevModalVisible(true)}>
                         <View style={styles.logoIcon}>
                             <MaterialCommunityIcons name="chip" size={32} color={colors.primary} />
                         </View>
@@ -268,7 +370,7 @@ const HomeScreen = ({ navigation }) => {
                             <Text style={styles.headerTitle}>Donanım</Text>
                             <Text style={[styles.headerTitle, styles.headerTitleAccent]}>Kıyasla</Text>
                         </View>
-                    </View>
+                    </TouchableOpacity>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                         <TouchableOpacity
                             style={styles.themeButton}
@@ -282,7 +384,10 @@ const HomeScreen = ({ navigation }) => {
                         </TouchableOpacity>
                         <TouchableOpacity
                             style={styles.bellButton}
-                            onPress={() => setNotifModalVisible(true)}
+                            onPress={() => {
+                                setNotifModalVisible(true);
+                                markNotificationsAsRead();
+                            }}
                         >
                             <MaterialCommunityIcons name="bell-outline" size={22} color={colors.text} />
                             {badgeCount > 0 && (
@@ -305,18 +410,18 @@ const HomeScreen = ({ navigation }) => {
                 {/* Stats Row */}
                 <View style={styles.statsRow}>
                     <View style={styles.statItem}>
-                        <Text style={styles.statNumber}>50+</Text>
-                        <Text style={styles.statLabel}>GPU</Text>
+                        <Text style={styles.statNumber}>{gpuCount}+</Text>
+                        <Text style={styles.statLabel}>🎮 GPU</Text>
                     </View>
                     <View style={styles.statDivider} />
                     <View style={styles.statItem}>
-                        <Text style={styles.statNumber}>40+</Text>
-                        <Text style={styles.statLabel}>CPU</Text>
+                        <Text style={styles.statNumber}>{cpuCount}+</Text>
+                        <Text style={styles.statLabel}>🖥️ CPU</Text>
                     </View>
                     <View style={styles.statDivider} />
                     <View style={styles.statItem}>
-                        <Text style={styles.statNumber}>100%</Text>
-                        <Text style={styles.statLabel}>Doğru</Text>
+                        <Text style={styles.statNumber}>{accuracyCount}%</Text>
+                        <Text style={styles.statLabel}>🔄 Güncel</Text>
                     </View>
                 </View>
 
@@ -348,6 +453,14 @@ const HomeScreen = ({ navigation }) => {
                 />
 
                 <GradientCard
+                    title="Laptop Karşılaştır"
+                    subtitle="Gaming Laptop Performansları"
+                    icon="laptop"
+                    gradientColors={['#6366F1', '#4F46E5']}
+                    onPress={() => navigation.navigate('LaptopCompare')}
+                />
+
+                <GradientCard
                     title="Sistem Tavsiyeleri"
                     subtitle="1080p ve 2K ayın sistemleri"
                     icon="desktop-classic"
@@ -363,6 +476,14 @@ const HomeScreen = ({ navigation }) => {
                     onPress={() => navigation.navigate('BenchmarkRankings')}
                 />
 
+                <GradientCard
+                    title="PC Builder"
+                    subtitle="Uyumlu sistem oluşturucu"
+                    icon="tools"
+                    gradientColors={['#8B5CF6', '#6D28D9']}
+                    onPress={() => navigation.navigate('PCBuilder')}
+                />
+
                 {/* Advertisement Banner */}
                 <View style={styles.adContainer}>
                     <AdBanner />
@@ -370,7 +491,7 @@ const HomeScreen = ({ navigation }) => {
 
                 {/* Footer */}
                 <View style={styles.footer}>
-                    <Text style={styles.footerText}>v1.0.0 Donanım Kıyasla</Text>
+                    <Text style={styles.footerText}>v1.3.7 Donanım Kıyasla</Text>
                 </View>
             </ScrollView>
 
@@ -380,30 +501,68 @@ const HomeScreen = ({ navigation }) => {
                 transparent
                 onRequestClose={() => setNotifModalVisible(false)}
             >
-                <View style={styles.modalOverlay}>
-                    <Animated.View style={[styles.modalContainer, { transform: [{ translateX: slideAnim }] }]}>
-                        <View style={styles.modalHeader}>
-                            <Text style={styles.modalTitle}>Bildirimler</Text>
-                            <TouchableOpacity onPress={() => setNotifModalVisible(false)}>
-                                <MaterialCommunityIcons name="close" size={22} color={colors.text} />
-                            </TouchableOpacity>
-                        </View>
-                        {notifications.length === 0 ? (
-                            <View style={styles.emptyContainer}>
-                                <Text style={styles.emptyText}>Henüz bildirim yok.</Text>
+                <TouchableOpacity
+                    style={styles.modalOverlay}
+                    activeOpacity={1}
+                    onPress={() => setNotifModalVisible(false)}
+                >
+                    <Animated.View
+                        style={[styles.modalContainer, { transform: [{ translateX: slideAnim }] }]}
+                    >
+                        <TouchableOpacity activeOpacity={1} style={{ flex: 1 }}>
+                            <View style={styles.modalHeader}>
+                                <Text style={styles.modalTitle}>Bildirimler</Text>
+                                <TouchableOpacity
+                                    onPress={() => setNotifModalVisible(false)}
+                                    style={{
+                                        width: 44,
+                                        height: 44,
+                                        alignItems: 'center',
+                                        justifyContent: 'center',
+                                        marginRight: -10,
+                                    }}
+                                    hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                                >
+                                    <MaterialCommunityIcons name="close" size={24} color={colors.text} />
+                                </TouchableOpacity>
                             </View>
-                        ) : (
-                            <ScrollView contentContainerStyle={styles.modalContent}>
-                                {notifications.map((n) => (
-                                    <View key={n.id || n.title} style={styles.notificationItem}>
-                                        <Text style={styles.notificationTitle}>{n.title}</Text>
-                                        <Text style={styles.notificationMessage}>{n.message}</Text>
-                                    </View>
-                                ))}
-                            </ScrollView>
-                        )}
+                            {notifications.length === 0 ? (
+                                <View style={styles.emptyContainer}>
+                                    <Text style={styles.emptyText}>Henüz bildirim yok.</Text>
+                                </View>
+                            ) : (
+                                <ScrollView contentContainerStyle={styles.modalContent}>
+                                    {notifications.map((n) => (
+                                        <View key={n.id || n.title} style={styles.notificationItem}>
+                                            <Text style={styles.notificationTitle}>{n.title}</Text>
+                                            <Text style={styles.notificationMessage}>{n.message}</Text>
+                                        </View>
+                                    ))}
+                                </ScrollView>
+                            )}
+                        </TouchableOpacity>
                     </Animated.View>
-                </View>
+                </TouchableOpacity>
+            </Modal>
+
+            {/* Developer Modal */}
+            <Modal
+                visible={devModalVisible}
+                animationType="fade"
+                transparent
+                onRequestClose={() => setDevModalVisible(false)}
+            >
+                <TouchableOpacity
+                    style={styles.devModalOverlay}
+                    activeOpacity={1}
+                    onPress={() => setDevModalVisible(false)}
+                >
+                    <Animated.View style={styles.devModalCard}>
+                        <Text style={styles.devEmoji}>👨‍💻</Text>
+                        <Text style={styles.devLabel}>Developer</Text>
+                        <Text style={styles.devName}>Enes Akmehmet</Text>
+                    </Animated.View>
+                </TouchableOpacity>
             </Modal>
         </SafeAreaView>
     );

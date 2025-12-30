@@ -5,3 +5,6 @@ export { default as ModernButton } from './ModernButton';
 export { default as SelectionCard } from './SelectionCard';
 export { default as VSBadge } from './VSBadge';
 export { default as PrimaryButton } from './PrimaryButton';
+export { default as AnimatedBar } from './AnimatedBar';
+export { default as Skeleton } from './Skeleton';
+export { default as ComparisonSkeleton } from './ComparisonSkeleton';
