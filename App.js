@@ -100,15 +100,21 @@ export default function App() {
 
   // Push Notifications - token kaydet ve listener'ları ayarla
   useEffect(() => {
+    console.log('🔔 Push Notification Registration Start...');
+
     // Push token kaydet
     registerForPushNotificationsAsync()
       .then(token => {
         if (token) {
-          console.log('Push notifications registered successfully');
+          console.log('✅ Push notifications registered successfully!');
+          console.log('📱 Token:', token);
+        } else {
+          console.warn('⚠️ Push token is null - Probably running on emulator or permissions denied');
         }
       })
       .catch(err => {
-        console.warn('Push notification registration failed:', err);
+        console.error('❌ Push notification registration FAILED:', err);
+        console.error('Error details:', JSON.stringify(err));
       });
 
     // Bildirim listener'larını ayarla
