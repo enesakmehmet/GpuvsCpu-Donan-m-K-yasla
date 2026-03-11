@@ -17,23 +17,27 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../context/ThemeContext';
+import { useTranslation } from 'react-i18next';
 import api from '../services/api';
 
-const partConfig = {
-    cpu: { icon: 'hardware-chip', label: 'İşlemci (CPU)', endpoint: '/cpus' },
-    gpu: { icon: 'game-controller', label: 'Ekran Kartı (GPU)', endpoint: '/gpus' },
-    motherboard: { icon: 'grid', label: 'Anakart', endpoint: '/pcbuilder/motherboards' },
-    ram: { icon: 'server', label: 'RAM', endpoint: '/pcbuilder/rams' },
-    storage: { icon: 'save', label: 'Depolama', endpoint: '/pcbuilder/storages' },
-    psu: { icon: 'flash', label: 'Güç Kaynağı', endpoint: '/pcbuilder/psus' },
-    case: { icon: 'cube', label: 'Kasa', endpoint: '/pcbuilder/cases' },
-    cooler: { icon: 'snow', label: 'Soğutucu', endpoint: '/pcbuilder/coolers' },
-};
+// partConfig moved inside component for translation
 
 const PCBuilderScreen = ({ navigation }) => {
     const { theme, colors } = useTheme();
+    const { t } = useTranslation();
     const isDark = theme === 'dark';
     const styles = createStyles(colors, isDark);
+
+    const partConfig = useMemo(() => ({
+        cpu: { icon: 'hardware-chip', label: t('pcBuilder.parts.cpu'), endpoint: '/cpus' },
+        gpu: { icon: 'game-controller', label: t('pcBuilder.parts.gpu'), endpoint: '/gpus' },
+        motherboard: { icon: 'grid', label: t('pcBuilder.parts.motherboard'), endpoint: '/pcbuilder/motherboards' },
+        ram: { icon: 'server', label: t('pcBuilder.parts.ram'), endpoint: '/pcbuilder/rams' },
+        storage: { icon: 'save', label: t('pcBuilder.parts.storage'), endpoint: '/pcbuilder/storages' },
+        psu: { icon: 'flash', label: t('pcBuilder.parts.psu'), endpoint: '/pcbuilder/psus' },
+        case: { icon: 'cube', label: t('pcBuilder.parts.case'), endpoint: '/pcbuilder/cases' },
+        cooler: { icon: 'snow', label: t('pcBuilder.parts.cooler'), endpoint: '/pcbuilder/coolers' },
+    }), [t]);
 
     const [selectedParts, setSelectedParts] = useState({
         cpu: null,
@@ -66,6 +70,30 @@ const PCBuilderScreen = ({ navigation }) => {
         });
     }, [partsList, partSearchQuery]);
     // Build kaydetme özelliği devre dışı
+
+    const getLocalizedError = (errorMsg) => {
+        if (!errorMsg) return '';
+
+        // Match: CPU soketi (AM5) anakart soketi (AM4) ile uyumlu değil!
+        const cpuSocketMatch = errorMsg.match(/CPU soketi \((.*?)\) anakart soketi \((.*?)\) ile uyumlu değil!/);
+        if (cpuSocketMatch) {
+            return t('pcBuilder.errors.cpuSocketMismatch', {
+                cpuSocket: cpuSocketMatch[1],
+                mbSocket: cpuSocketMatch[2]
+            });
+        }
+
+        // Match: RAM tipi (DDR5) anakart RAM tipi (DDR4) ile uyumlu değil!
+        const ramMatch = errorMsg.match(/RAM tipi \((.*?)\) anakart RAM tipi \((.*?)\) ile uyumlu değil!/);
+        if (ramMatch) {
+            return t('pcBuilder.errors.ramMismatch', {
+                ramType: ramMatch[1],
+                mbRamType: ramMatch[2]
+            });
+        }
+
+        return errorMsg;
+    };
 
     // Check compatibility whenever parts change
     const checkCompatibility = useCallback(async () => {
@@ -196,7 +224,7 @@ const PCBuilderScreen = ({ navigation }) => {
                             {getPartDisplayName(selectedPart, partType)}
                         </Text>
                     ) : (
-                        <Text style={styles.partCardPlaceholder}>Seçmek için dokunun</Text>
+                        <Text style={styles.partCardPlaceholder}>{t('pcBuilder.tapToSelect')}</Text>
                     )}
                 </View>
                 {selectedPart && (
@@ -257,9 +285,9 @@ const PCBuilderScreen = ({ navigation }) => {
                     <TouchableOpacity onPress={() => navigation.goBack()}>
                         <Ionicons name="arrow-back" size={24} color={colors.text} />
                     </TouchableOpacity>
-                    <Text style={styles.headerTitle}>🛠️ PC Builder</Text>
+                    <Text style={styles.headerTitle}>{t('pcBuilder.headerTitle')}</Text>
                     <TouchableOpacity onPress={clearAll}>
-                        <Text style={styles.clearButton}>Temizle</Text>
+                        <Text style={styles.clearButton}>{t('pcBuilder.clearRef')}</Text>
                     </TouchableOpacity>
                 </View>
 
@@ -269,20 +297,20 @@ const PCBuilderScreen = ({ navigation }) => {
                     <View style={styles.infoBanner}>
                         <Ionicons name="information-circle" size={20} color="#3B82F6" />
                         <Text style={styles.infoBannerText}>
-                            Parça listemizi sürekli güncelliyoruz. Aradığınız parça yoksa yakında eklenecektir!
+                            {t('pcBuilder.infoBanner')}
                         </Text>
                     </View>
 
                     {/* Parts Selection */}
                     <View style={styles.section}>
-                        <Text style={styles.sectionTitle}>Parça Seçimi</Text>
+                        <Text style={styles.sectionTitle}>{t('pcBuilder.partSelection')}</Text>
                         {Object.keys(partConfig).map(renderPartCard)}
                     </View>
 
                     {/* Compatibility Status */}
                     {compatibility && (
                         <View style={styles.section}>
-                            <Text style={styles.sectionTitle}>Uyumluluk Durumu</Text>
+                            <Text style={styles.sectionTitle}>{t('pcBuilder.compatibilityStatus')}</Text>
 
                             <View style={[
                                 styles.compatCard,
@@ -298,18 +326,18 @@ const PCBuilderScreen = ({ navigation }) => {
                                         styles.compatStatus,
                                         { color: compatibility.isCompatible ? '#10B981' : '#EF4444' }
                                     ]}>
-                                        {compatibility.isCompatible ? 'Uyumlu Sistem' : 'Uyumluluk Hatası'}
+                                        {compatibility.isCompatible ? t('pcBuilder.compatibleSystem') : t('pcBuilder.compatibilityError')}
                                     </Text>
                                 </View>
 
                                 {/* Power Info */}
                                 <View style={styles.powerInfo}>
                                     <View style={styles.powerItem}>
-                                        <Text style={styles.powerLabel}>Toplam TDP</Text>
+                                        <Text style={styles.powerLabel}>{t('pcBuilder.totalTdp')}</Text>
                                         <Text style={styles.powerValue}>{compatibility.totalTDP}W</Text>
                                     </View>
                                     <View style={styles.powerItem}>
-                                        <Text style={styles.powerLabel}>Önerilen PSU</Text>
+                                        <Text style={styles.powerLabel}>{t('pcBuilder.recommendedPsu')}</Text>
                                         <Text style={styles.powerValue}>{compatibility.recommendedPSU}W+</Text>
                                     </View>
                                 </View>
@@ -318,7 +346,7 @@ const PCBuilderScreen = ({ navigation }) => {
                                 {compatibility.errors && compatibility.errors.length > 0 && (
                                     <View style={styles.messageList}>
                                         {compatibility.errors.map((error, index) => (
-                                            <Text key={index} style={styles.errorMessage}>{error}</Text>
+                                            <Text key={index} style={styles.errorMessage}>{getLocalizedError(error)}</Text>
                                         ))}
                                     </View>
                                 )}
@@ -338,7 +366,7 @@ const PCBuilderScreen = ({ navigation }) => {
                     {checkingCompatibility && (
                         <View style={styles.loadingContainer}>
                             <ActivityIndicator size="small" color={colors.primary} />
-                            <Text style={styles.loadingText}>Uyumluluk kontrol ediliyor...</Text>
+                            <Text style={styles.loadingText}>{t('pcBuilder.loadingCompatibility')}</Text>
                         </View>
                     )}
 
@@ -362,10 +390,10 @@ const PCBuilderScreen = ({ navigation }) => {
                             <View style={styles.modalHeader}>
                                 <View>
                                     <Text style={styles.modalTitle}>
-                                        {activePart && partConfig[activePart].label} Seçin
+                                        {activePart && partConfig[activePart].label} {t('pcBuilder.modal.select')}
                                     </Text>
                                     <Text style={styles.modalSubtitle}>
-                                        {filteredPartsList.length} / {partsList.length} parça
+                                        {t('pcBuilder.modal.partCount', { count: filteredPartsList.length, total: partsList.length })}
                                     </Text>
                                 </View>
                                 <TouchableOpacity onPress={() => setModalVisible(false)}>
@@ -378,7 +406,7 @@ const PCBuilderScreen = ({ navigation }) => {
                                 <Ionicons name="search" size={20} color={colors.textSecondary} />
                                 <TextInput
                                     style={styles.searchInput}
-                                    placeholder="Parça ara... (örn: Corsair, Samsung)"
+                                    placeholder={t('pcBuilder.modal.searchPlaceholder')}
                                     placeholderTextColor={colors.textSecondary}
                                     value={partSearchQuery}
                                     onChangeText={setPartSearchQuery}
@@ -400,7 +428,9 @@ const PCBuilderScreen = ({ navigation }) => {
                                 <View style={styles.emptyList}>
                                     <Ionicons name="search-outline" size={48} color={colors.textSecondary} />
                                     <Text style={styles.emptyText}>
-                                        {partSearchQuery ? `"${partSearchQuery}" için sonuç bulunamadı` : 'Henüz bu kategoride parça eklenmemiş.'}
+                                        {partSearchQuery
+                                            ? t('pcBuilder.modal.noResults', { query: partSearchQuery })
+                                            : t('pcBuilder.modal.emptyCategory')}
                                     </Text>
                                 </View>
                             ) : (

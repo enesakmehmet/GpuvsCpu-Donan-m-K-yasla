@@ -2,12 +2,14 @@ import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Modal, ActivityIndicator, Image, Platform, StatusBar } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { useTranslation } from 'react-i18next';
 import { useTheme } from '../context/ThemeContext';
 import { SIZES } from '../constants/theme';
 import { API_URL } from '../services/api';
 
 const LaptopCompareScreen = ({ navigation }) => {
     const { colors } = useTheme();
+    const { t } = useTranslation();
     const [loading, setLoading] = useState(false);
     const [laptops, setLaptops] = useState([]);
 
@@ -174,7 +176,7 @@ const LaptopCompareScreen = ({ navigation }) => {
         { id: 1261, brand: 'Gigabyte', model: 'G7 RTX4060', slug: 'g4', gpuWatt: 105, screenSize: '17.3"', screenRes: 'FHD', screenHz: 144, panelType: 'IPS', ram: '16GB', storage: '512GB', muxSwitch: true, gpu: { model: 'RTX 4060' }, cpu: { model: 'i5-12500H' }, scores: { overall: 78 } },
 
         // === BÜYÜK GENİŞLETME: 80+ YENİ OYUNCU LAPTOPU ===
-        
+
         // HP OMEN & VICTUS - 15 Yeni Model
         { id: 3100, brand: 'HP', model: 'Omen 17 AMD RTX4090', slug: 'h21', gpuWatt: 175, screenSize: '17.3"', screenRes: 'QHD', screenHz: 240, panelType: 'IPS', ram: '64GB', storage: '2TB', muxSwitch: true, gpu: { model: 'RTX 4090' }, cpu: { model: 'Ryzen 9 7945HX' }, scores: { overall: 97 } },
         { id: 3101, brand: 'HP', model: 'Victus 15 RTX4070', slug: 'h22', gpuWatt: 130, screenSize: '15.6"', screenRes: 'FHD', screenHz: 144, panelType: 'IPS', ram: '16GB', storage: '1TB', muxSwitch: true, gpu: { model: 'RTX 4070' }, cpu: { model: 'i7-13700H' }, scores: { overall: 84 } },
@@ -307,8 +309,7 @@ const LaptopCompareScreen = ({ navigation }) => {
         if (!leftLaptop || !rightLaptop) return;
 
         // Mock data kontrolü - MOCK_LAPTOPS'tan seçilmiş mi?
-        // Mock data slug'ları tek karakterli (m1, a1, l1 vs) olduğu için length kontrolü yapıyoruz
-        const isMockComparison = leftLaptop.slug.length <= 4 || rightLaptop.slug.length <= 4;
+        const isMockComparison = MOCK_LAPTOPS.some(l => l.slug === leftLaptop.slug) && MOCK_LAPTOPS.some(l => l.slug === rightLaptop.slug);
 
         if (isMockComparison) {
             // Mock dataysa direkt göster, API'ye gitme
@@ -339,8 +340,15 @@ const LaptopCompareScreen = ({ navigation }) => {
             setComparisonResult({ left: leftData || leftLaptop, right: rightData || rightLaptop });
         } catch (error) {
             console.error('Comparison error:', error);
-            // Hata olursa seçilenleri göster
-            setComparisonResult({ left: leftLaptop, right: rightLaptop });
+            console.error('Comparison error:', error);
+            // Hata olursa seçilenleri göster (Mock data varsa onu tercih et, çünkü full detay onda olabilir)
+            const leftMock = MOCK_LAPTOPS.find(l => l.slug === leftLaptop.slug);
+            const rightMock = MOCK_LAPTOPS.find(l => l.slug === rightLaptop.slug);
+
+            setComparisonResult({
+                left: leftMock || leftLaptop,
+                right: rightMock || rightLaptop
+            });
         } finally {
             setLoading(false);
         }
@@ -470,18 +478,29 @@ const LaptopCompareScreen = ({ navigation }) => {
         },
         vsText: {
             position: 'absolute',
-            top: '50%',
-            left: '50%',
-            transform: [{ translateX: -16 }, { translateY: -16 }], // Tam ortalama (yatay + dikey)
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            justifyContent: 'center',
+            alignItems: 'center',
             zIndex: 10,
+            pointerEvents: 'none', // Tıklamaları engelleme!
+        },
+        vsTextInner: {
             backgroundColor: colors.primary,
-            padding: 6,
+            paddingHorizontal: 10,
+            paddingVertical: 6,
             borderRadius: 20,
-            color: '#FFF',
+            minWidth: 40,
+            alignItems: 'center',
+            justifyContent: 'center',
+        },
+        vsTextLabel: {
+            color: '#FFFFFF',
             fontWeight: 'bold',
-            overflow: 'hidden',
+            fontSize: 14,
             textAlign: 'center',
-            width: 32,
         },
         modalContainer: {
             flex: 1,
@@ -549,7 +568,7 @@ const LaptopCompareScreen = ({ navigation }) => {
                 <TouchableOpacity onPress={() => navigation.goBack()}>
                     <MaterialCommunityIcons name="arrow-left" size={24} color={colors.text} />
                 </TouchableOpacity>
-                <Text style={styles.headerTitle}>Laptop Karşılaştır</Text>
+                <Text style={styles.headerTitle}>{t('laptop.headerTitle')}</Text>
             </View>
 
             <ScrollView>
@@ -569,12 +588,16 @@ const LaptopCompareScreen = ({ navigation }) => {
                         ) : (
                             <>
                                 <MaterialCommunityIcons name="plus-circle-outline" size={40} color={colors.textSecondary} />
-                                <Text style={styles.selectionLabel}>Laptop Seç</Text>
+                                <Text style={styles.selectionLabel}>{t('laptop.selectLaptop')}</Text>
                             </>
                         )}
                     </TouchableOpacity>
 
-                    <Text style={styles.vsText}>VS</Text>
+                    <View style={styles.vsText}>
+                        <View style={styles.vsTextInner}>
+                            <Text style={styles.vsTextLabel}>VS</Text>
+                        </View>
+                    </View>
 
                     <TouchableOpacity
                         style={styles.selectionBox}
@@ -590,7 +613,7 @@ const LaptopCompareScreen = ({ navigation }) => {
                         ) : (
                             <>
                                 <MaterialCommunityIcons name="plus-circle-outline" size={40} color={colors.textSecondary} />
-                                <Text style={styles.selectionLabel}>Laptop Seç</Text>
+                                <Text style={styles.selectionLabel}>{t('laptop.selectLaptop')}</Text>
                             </>
                         )}
                     </TouchableOpacity>
@@ -604,33 +627,33 @@ const LaptopCompareScreen = ({ navigation }) => {
                         {/* Scores */}
                         <View style={styles.scoreRow}>
                             <View style={styles.scoreCard}>
-                                <Text style={styles.scoreValue}>{comparisonResult.left.scores.overall}</Text>
-                                <Text style={styles.scoreTitle}>Performans Puanı</Text>
+                                <Text style={styles.scoreValue}>{comparisonResult.left?.scores?.overall || '-'}</Text>
+                                <Text style={styles.scoreTitle}>{t('laptop.performanceScore')}</Text>
                             </View>
                             <View style={styles.scoreCard}>
-                                <Text style={styles.scoreValue}>{comparisonResult.right.scores.overall}</Text>
-                                <Text style={styles.scoreTitle}>Performans Puanı</Text>
+                                <Text style={styles.scoreValue}>{comparisonResult.right?.scores?.overall || '-'}</Text>
+                                <Text style={styles.scoreTitle}>{t('laptop.performanceScore')}</Text>
                             </View>
                         </View>
 
-                        <Text style={{ ...styles.headerTitle, marginLeft: 0, marginBottom: 10, fontSize: 18 }}>Donanım Özellikleri</Text>
+                        <Text style={{ ...styles.headerTitle, marginLeft: 0, marginBottom: 10, fontSize: 18 }}>{t('laptop.hardwareSpecs')}</Text>
 
                         {renderSpecRow('GPU', comparisonResult.left.gpu?.model, comparisonResult.right.gpu?.model, true)}
-                        {renderSpecRow('TGP (Watt)', `${comparisonResult.left.gpuWatt}W`, `${comparisonResult.right.gpuWatt}W`, true)}
+                        {renderSpecRow(t('laptop.tgp'), `${comparisonResult.left.gpuWatt}W`, `${comparisonResult.right.gpuWatt}W`, true)}
                         {renderSpecRow('CPU', comparisonResult.left.cpu?.model, comparisonResult.right.cpu?.model)}
-                        {renderSpecRow('MUX Switch', comparisonResult.left.muxSwitch ? 'Var ✅' : 'Yok ❌', comparisonResult.right.muxSwitch ? 'Var ✅' : 'Yok ❌')}
+                        {renderSpecRow(t('laptop.muxSwitch'), comparisonResult.left.muxSwitch ? `${t('laptop.var')} ✅` : `${t('laptop.yok')} ❌`, comparisonResult.right.muxSwitch ? `${t('laptop.var')} ✅` : `${t('laptop.yok')} ❌`)}
 
-                        <Text style={{ ...styles.headerTitle, marginLeft: 0, marginTop: 20, marginBottom: 10, fontSize: 18 }}>Ekran & Kasa</Text>
+                        <Text style={{ ...styles.headerTitle, marginLeft: 0, marginTop: 20, marginBottom: 10, fontSize: 18 }}>{t('laptop.screenAndCase')}</Text>
 
-                        {renderSpecRow('Ekran', comparisonResult.left.screenSize, comparisonResult.right.screenSize)}
-                        {renderSpecRow('Panel', `${comparisonResult.left.panelType} ${comparisonResult.left.screenRes}`, `${comparisonResult.right.panelType} ${comparisonResult.right.screenRes}`)}
-                        {renderSpecRow('Hz', `${comparisonResult.left.screenHz}Hz`, `${comparisonResult.right.screenHz}Hz`)}
-                        {renderSpecRow('RAM', comparisonResult.left.ram, comparisonResult.right.ram)}
-                        {renderSpecRow('Depolama', comparisonResult.left.storage, comparisonResult.right.storage)}
+                        {renderSpecRow(t('laptop.screen'), comparisonResult.left.screenSize, comparisonResult.right.screenSize)}
+                        {renderSpecRow(t('laptop.panel'), `${comparisonResult.left.panelType} ${comparisonResult.left.screenRes}`, `${comparisonResult.right.panelType} ${comparisonResult.right.screenRes}`)}
+                        {renderSpecRow(t('laptop.hz'), `${comparisonResult.left.screenHz}Hz`, `${comparisonResult.right.screenHz}Hz`)}
+                        {renderSpecRow(t('laptop.ram'), comparisonResult.left.ram, comparisonResult.right.ram)}
+                        {renderSpecRow(t('laptop.storage'), comparisonResult.left.storage, comparisonResult.right.storage)}
                     </View>
                 ) : (
                     <Text style={{ textAlign: 'center', color: colors.textSecondary, marginTop: 20 }}>
-                        Karşılaştırma yapmak için iki laptop seçin.
+                        {t('laptop.selectLaptopInstruction')}
                     </Text>
                 )}
             </ScrollView>
@@ -644,7 +667,7 @@ const LaptopCompareScreen = ({ navigation }) => {
             >
                 <View style={styles.modalContainer}>
                     <View style={styles.modalHeader}>
-                        <Text style={styles.headerTitle}>Laptop Seç</Text>
+                        <Text style={styles.headerTitle}>{t('laptop.selectLaptop')}</Text>
                         <TouchableOpacity style={styles.modalClose} onPress={() => setModalVisible(false)}>
                             <MaterialCommunityIcons name="close" size={24} color={colors.text} />
                         </TouchableOpacity>
@@ -654,7 +677,7 @@ const LaptopCompareScreen = ({ navigation }) => {
                     <View style={styles.disclaimerContainer}>
                         <MaterialCommunityIcons name="information-outline" size={18} color={colors.primary} style={{ marginRight: 8 }} />
                         <Text style={styles.disclaimerText}>
-                            Aradığınız model listede olmayabilir. Veritabanımızı her ay güncel modellerle genişletmeye çalışıyoruz.
+                            {t('laptop.searchInfo')}
                         </Text>
                     </View>
 
@@ -679,7 +702,7 @@ const LaptopCompareScreen = ({ navigation }) => {
                                         color: selectedBrand === brand ? '#FFF' : colors.text,
                                         fontWeight: '600'
                                     }}>
-                                        {brand === 'All' ? 'Tümü' : brand}
+                                        {brand === 'All' ? t('laptop.all') : brand}
                                     </Text>
                                 </TouchableOpacity>
                             ))}
@@ -705,14 +728,14 @@ const LaptopCompareScreen = ({ navigation }) => {
                                 ))
                         ) : (
                             <View style={{ padding: 20, alignItems: 'center' }}>
-                                <Text style={{ color: colors.textSecondary }}>Yükleniyor veya bulunamadı...</Text>
+                                <Text style={{ color: colors.textSecondary }}>{t('laptop.loading')}</Text>
                                 {loading && <ActivityIndicator size="small" color={colors.primary} style={{ marginTop: 10 }} />}
                             </View>
                         )}
 
                         {/* Boş liste uyarısı (filtre sonucu boşsa) */}
                         {laptops && laptops.length > 0 && laptops.filter(l => selectedBrand === 'All' || l.brand === selectedBrand).length === 0 && (
-                            <Text style={{ textAlign: 'center', marginTop: 20, color: colors.textSecondary }}>Bu markada model bulunamadı.</Text>
+                            <Text style={{ textAlign: 'center', marginTop: 20, color: colors.textSecondary }}>{t('laptop.noResults')}</Text>
                         )}
                     </ScrollView>
                 </View>

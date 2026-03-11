@@ -9,7 +9,8 @@ import SystemCompareScreen from '../screens/SystemCompareScreen';
 import RecommendedSystemsScreen from '../screens/RecommendedSystemsScreen';
 import BenchmarkRankingsScreen from '../screens/BenchmarkRankingsScreen';
 import PCBuilderScreen from '../screens/PCBuilderScreen';
-import LaptopCompareScreen from '../screens/LaptopCompareScreen'; // Yeni
+import LaptopCompareScreen from '../screens/LaptopCompareScreen';
+import SettingsScreen from '../screens/SettingsScreen';
 import { useTheme } from '../context/ThemeContext';
 
 const Stack = createStackNavigator();
@@ -37,10 +38,10 @@ const AppNavigator = () => {
                 <Stack.Screen name="BenchmarkRankings" component={BenchmarkRankingsScreen} />
                 <Stack.Screen name="PCBuilder" component={PCBuilderScreen} />
                 <Stack.Screen name="LaptopCompare" component={LaptopCompareScreen} />
+                <Stack.Screen name="Settings" component={SettingsScreen} />
             </Stack.Navigator>
         </NavigationContainer>
     );
 };
 
 export default AppNavigator;
-

@@ -14,12 +14,14 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
+import { useTranslation } from 'react-i18next';
 import api from '../services/api';
 import { useTheme } from '../context/ThemeContext';
 import { COLORS } from '../constants/theme';
 
 const BenchmarkRankingsScreen = ({ navigation }) => {
     const { colors, theme } = useTheme();
+    const { t } = useTranslation();
     const isDark = theme === 'dark';
     const [activeTab, setActiveTab] = useState('gpu');
     const [category, setCategory] = useState('general');
@@ -29,10 +31,50 @@ const BenchmarkRankingsScreen = ({ navigation }) => {
     const [selectedItem, setSelectedItem] = useState(null);
     const [modalVisible, setModalVisible] = useState(false);
 
+    const getLocalizedDescription = (desc) => {
+        if (!desc) return null;
+        const normalizedDesc = desc.trim();
+
+        // 1. Map for exact matches
+        const map = {
+            'En güçlü GPU': 'benchmark.descriptions.strongestGpu',
+            'Ultra performans': 'benchmark.descriptions.ultraPerformance',
+            '4K oyun kralı': 'benchmark.descriptions.king4k',
+            'RDNA 4 amiral': 'benchmark.descriptions.rdna4Flagship',
+            'En güçlü CPU': 'benchmark.descriptions.strongestCpu',
+            'Çoklu çekirdek kralı': 'benchmark.descriptions.multicoreKing',
+            'Oyun canavarı': 'benchmark.descriptions.gamingKing',
+            'Orta segment kralı': 'benchmark.descriptions.midRangeKing',
+            'En iyi giriş seviyesi': 'benchmark.descriptions.entryLevelBest',
+            'Fiyat/Performans': 'benchmark.descriptions.pricePerformance',
+            'Yüksek performans': 'benchmark.descriptions.highEnd',
+            'Profesyonel iş istasyonu': 'benchmark.descriptions.workstationPro',
+            'Rakipsiz performans': 'benchmark.descriptions.unrivaledPerformance',
+            'Zirve performans': 'benchmark.descriptions.peakPerformance',
+            'Muazzam performans': 'benchmark.descriptions.massivePerformance',
+            'Amiral gemisi': 'benchmark.descriptions.flagship',
+            'Yüksek FPS': 'benchmark.descriptions.highFps'
+        };
+        if (map[normalizedDesc]) return t(map[normalizedDesc]);
+
+        // 2. Partial matches for flexibility
+        const lowerDesc = normalizedDesc.toLowerCase();
+        if (lowerDesc.includes('en güçlü')) return t('benchmark.descriptions.strongestGpu'); // Fallback to strongest GPU text
+        if (lowerDesc.includes('4k')) return t('benchmark.descriptions.king4k');
+        if (lowerDesc.includes('ultra')) return t('benchmark.descriptions.ultraPerformance');
+        if (lowerDesc.includes('rdna 4')) return t('benchmark.descriptions.rdna4Flagship');
+        if (lowerDesc.includes('amiral')) return t('benchmark.descriptions.flagship');
+        if (lowerDesc.includes('fiyat')) return t('benchmark.descriptions.pricePerformance');
+        if (lowerDesc.includes('canavar')) return t('benchmark.descriptions.gamingBeast');
+        if (lowerDesc.includes('rakipsiz')) return t('benchmark.descriptions.unrivaledPerformance');
+
+        return desc;
+    };
+
     const categories = [
-        { key: 'general', label: 'Genel', icon: '📊' },
-        { key: 'gaming', label: 'Oyun', icon: '🎮' },
-        { key: 'workstation', label: 'İş İstasyonu', icon: '💼' },
+        { key: 'general', label: t('benchmark.categories.general'), icon: '📊' },
+        { key: 'gaming', label: t('benchmark.categories.gaming'), icon: '🎮' },
+        { key: 'workstation', label: t('benchmark.categories.workstation'), icon: '💼' },
     ];
 
     const loadRankings = useCallback(async () => {
@@ -110,13 +152,13 @@ const BenchmarkRankingsScreen = ({ navigation }) => {
                     <Text style={[styles.brandName, { color: colors.textSecondary }]}>{data.brand}</Text>
                     <Text style={[styles.modelName, { color: colors.text }]}>{data.model}</Text>
                     {item.description && (
-                        <Text style={[styles.description, { color: colors.textMuted }]}>{item.description}</Text>
+                        <Text style={[styles.description, { color: colors.textMuted }]}>{getLocalizedDescription(item.description)}</Text>
                     )}
                 </View>
 
                 <View style={styles.scoreContainer}>
                     <Text style={[styles.scoreValue, { color: COLORS.success }]}>{formatScore(item.score)}</Text>
-                    <Text style={[styles.scoreLabel, { color: colors.textSecondary }]}>puan</Text>
+                    <Text style={[styles.scoreLabel, { color: colors.textSecondary }]}>{t('benchmark.score')}</Text>
                 </View>
             </TouchableOpacity>
         );
@@ -134,7 +176,7 @@ const BenchmarkRankingsScreen = ({ navigation }) => {
                     >
                         <Ionicons name="arrow-back" size={24} color={colors.text} />
                     </TouchableOpacity>
-                    <Text style={[styles.title, { color: colors.text }]}>🏆 Benchmark Sıralaması</Text>
+                    <Text style={[styles.title, { color: colors.text }]}>🏆 {t('benchmark.title')}</Text>
                     <View style={styles.placeholder} />
                 </View>
 
@@ -153,7 +195,7 @@ const BenchmarkRankingsScreen = ({ navigation }) => {
                             { color: colors.textSecondary },
                             activeTab === 'gpu' && { color: '#fff' } // Primary on white is readable
                         ]}>
-                            🎮 GPU
+                            🎮 {t('benchmark.gpu')}
                         </Text>
                     </TouchableOpacity>
                     <TouchableOpacity
@@ -169,7 +211,7 @@ const BenchmarkRankingsScreen = ({ navigation }) => {
                             { color: colors.textSecondary },
                             activeTab === 'cpu' && { color: '#fff' }
                         ]}>
-                            💻 CPU
+                            💻 {t('benchmark.cpu')}
                         </Text>
                     </TouchableOpacity>
                 </View>
@@ -208,13 +250,13 @@ const BenchmarkRankingsScreen = ({ navigation }) => {
                 {loading ? (
                     <View style={styles.loadingContainer}>
                         <ActivityIndicator size="large" color={colors.primary} />
-                        <Text style={[styles.loadingText, { color: colors.textSecondary }]}>Yükleniyor...</Text>
+                        <Text style={[styles.loadingText, { color: colors.textSecondary }]}>{t('benchmark.loading')}</Text>
                     </View>
                 ) : rankings.length === 0 ? (
                     <View style={styles.emptyContainer}>
                         <Text style={styles.emptyIcon}>📋</Text>
                         <Text style={[styles.emptyText, { color: colors.textSecondary }]}>
-                            Bu kategoride henüz sıralama bulunmuyor.
+                            {t('benchmark.empty')}
                         </Text>
                     </View>
                 ) : (
@@ -273,35 +315,35 @@ const BenchmarkRankingsScreen = ({ navigation }) => {
                                             {selectedItem.data.vramGB && (
                                                 <View style={styles.specRow}>
                                                     <Text style={styles.specIcon}>💾</Text>
-                                                    <Text style={[styles.specLabel, { color: colors.textSecondary }]}>VRAM</Text>
+                                                    <Text style={[styles.specLabel, { color: colors.textSecondary }]}>{t('benchmark.modal.specs.vram')}</Text>
                                                     <Text style={[styles.specValue, { color: colors.text }]}>{selectedItem.data.vramGB} GB {selectedItem.data.vramType || ''}</Text>
                                                 </View>
                                             )}
                                             {selectedItem.data.cudaCores && (
                                                 <View style={styles.specRow}>
                                                     <Text style={styles.specIcon}>⚙️</Text>
-                                                    <Text style={[styles.specLabel, { color: colors.textSecondary }]}>CUDA Cores</Text>
+                                                    <Text style={[styles.specLabel, { color: colors.textSecondary }]}>{t('benchmark.modal.specs.cuda')}</Text>
                                                     <Text style={[styles.specValue, { color: colors.text }]}>{selectedItem.data.cudaCores.toLocaleString()}</Text>
                                                 </View>
                                             )}
                                             {selectedItem.data.baseClock && (
                                                 <View style={styles.specRow}>
                                                     <Text style={styles.specIcon}>⚡</Text>
-                                                    <Text style={[styles.specLabel, { color: colors.textSecondary }]}>Base Clock</Text>
+                                                    <Text style={[styles.specLabel, { color: colors.textSecondary }]}>{t('benchmark.modal.specs.baseClock')}</Text>
                                                     <Text style={[styles.specValue, { color: colors.text }]}>{selectedItem.data.baseClock} MHz</Text>
                                                 </View>
                                             )}
                                             {selectedItem.data.boostClock && (
                                                 <View style={styles.specRow}>
                                                     <Text style={styles.specIcon}>🚀</Text>
-                                                    <Text style={[styles.specLabel, { color: colors.textSecondary }]}>Boost Clock</Text>
+                                                    <Text style={[styles.specLabel, { color: colors.textSecondary }]}>{t('benchmark.modal.specs.boostClock')}</Text>
                                                     <Text style={[styles.specValue, { color: colors.text }]}>{selectedItem.data.boostClock} MHz</Text>
                                                 </View>
                                             )}
                                             {selectedItem.data.tdp && (
                                                 <View style={styles.specRow}>
                                                     <Text style={styles.specIcon}>🔌</Text>
-                                                    <Text style={[styles.specLabel, { color: colors.textSecondary }]}>TDP</Text>
+                                                    <Text style={[styles.specLabel, { color: colors.textSecondary }]}>{t('benchmark.modal.specs.tdp')}</Text>
                                                     <Text style={[styles.specValue, { color: colors.text }]}>{selectedItem.data.tdp}W</Text>
                                                 </View>
                                             )}
@@ -311,35 +353,35 @@ const BenchmarkRankingsScreen = ({ navigation }) => {
                                             {selectedItem.data.cores && (
                                                 <View style={styles.specRow}>
                                                     <Text style={styles.specIcon}>💎</Text>
-                                                    <Text style={[styles.specLabel, { color: colors.textSecondary }]}>Çekirdek</Text>
+                                                    <Text style={[styles.specLabel, { color: colors.textSecondary }]}>{t('benchmark.modal.specs.cores')}</Text>
                                                     <Text style={[styles.specValue, { color: colors.text }]}>{selectedItem.data.cores}</Text>
                                                 </View>
                                             )}
                                             {selectedItem.data.threads && (
                                                 <View style={styles.specRow}>
                                                     <Text style={styles.specIcon}>🔀</Text>
-                                                    <Text style={[styles.specLabel, { color: colors.textSecondary }]}>Thread</Text>
+                                                    <Text style={[styles.specLabel, { color: colors.textSecondary }]}>{t('benchmark.modal.specs.threads')}</Text>
                                                     <Text style={[styles.specValue, { color: colors.text }]}>{selectedItem.data.threads}</Text>
                                                 </View>
                                             )}
                                             {selectedItem.data.baseClockMHz && (
                                                 <View style={styles.specRow}>
                                                     <Text style={styles.specIcon}>⚡</Text>
-                                                    <Text style={[styles.specLabel, { color: colors.textSecondary }]}>Base Clock</Text>
+                                                    <Text style={[styles.specLabel, { color: colors.textSecondary }]}>{t('benchmark.modal.specs.baseClock')}</Text>
                                                     <Text style={[styles.specValue, { color: colors.text }]}>{selectedItem.data.baseClockMHz} MHz</Text>
                                                 </View>
                                             )}
                                             {selectedItem.data.boostClockMHz && (
                                                 <View style={styles.specRow}>
                                                     <Text style={styles.specIcon}>🚀</Text>
-                                                    <Text style={[styles.specLabel, { color: colors.textSecondary }]}>Boost Clock</Text>
+                                                    <Text style={[styles.specLabel, { color: colors.textSecondary }]}>{t('benchmark.modal.specs.boostClock')}</Text>
                                                     <Text style={[styles.specValue, { color: colors.text }]}>{selectedItem.data.boostClockMHz} MHz</Text>
                                                 </View>
                                             )}
                                             {selectedItem.data.tdp && (
                                                 <View style={styles.specRow}>
                                                     <Text style={styles.specIcon}>🔌</Text>
-                                                    <Text style={[styles.specLabel, { color: colors.textSecondary }]}>TDP</Text>
+                                                    <Text style={[styles.specLabel, { color: colors.textSecondary }]}>{t('benchmark.modal.specs.tdp')}</Text>
                                                     <Text style={[styles.specValue, { color: colors.text }]}>{selectedItem.data.tdp}W</Text>
                                                 </View>
                                             )}
@@ -348,7 +390,7 @@ const BenchmarkRankingsScreen = ({ navigation }) => {
                                 </View>
 
                                 <View style={[styles.scoreBox, { backgroundColor: colors.primary + '15' }]}>
-                                    <Text style={[styles.scoreBoxLabel, { color: colors.textSecondary }]}>Benchmark Puanı</Text>
+                                    <Text style={[styles.scoreBoxLabel, { color: colors.textSecondary }]}>{t('benchmark.modal.benchmarkScore')}</Text>
                                     <Text style={[styles.scoreBoxValue, { color: colors.primary }]}>
                                         {formatScore(selectedItem.score)}
                                     </Text>
@@ -358,7 +400,7 @@ const BenchmarkRankingsScreen = ({ navigation }) => {
                                     style={[styles.closeButton, { backgroundColor: colors.primary }]}
                                     onPress={() => setModalVisible(false)}
                                 >
-                                    <Text style={styles.closeButtonText}>Kapat</Text>
+                                    <Text style={styles.closeButtonText}>{t('benchmark.modal.close')}</Text>
                                 </TouchableOpacity>
                             </>
                         )}

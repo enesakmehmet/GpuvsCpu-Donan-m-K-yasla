@@ -14,6 +14,9 @@ import {
 } from './src/services/pushNotifications';
 import { useInterstitialAd } from './src/components/InterstitialAd';
 
+// Çoklu dil desteği
+import './src/locales';
+
 const TERMS_KEY = 'termsAccepted_v1';
 const DEVICE_ID_KEY = 'device_unique_id_v2'; // v2 - gerçek cihaz ID'si
 
@@ -100,21 +103,15 @@ export default function App() {
 
   // Push Notifications - token kaydet ve listener'ları ayarla
   useEffect(() => {
-    console.log('🔔 Push Notification Registration Start...');
-
     // Push token kaydet
     registerForPushNotificationsAsync()
       .then(token => {
         if (token) {
-          console.log('✅ Push notifications registered successfully!');
-          console.log('📱 Token:', token);
-        } else {
-          console.warn('⚠️ Push token is null - Probably running on emulator or permissions denied');
+          console.log('Push notifications registered successfully');
         }
       })
       .catch(err => {
-        console.error('❌ Push notification registration FAILED:', err);
-        console.error('Error details:', JSON.stringify(err));
+        console.warn('Push notification registration failed:', err);
       });
 
     // Bildirim listener'larını ayarla

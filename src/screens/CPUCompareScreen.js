@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Modal, FlatList, ActivityIndicator, StatusBar, TextInput, KeyboardAvoidingView, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { useTranslation } from 'react-i18next';
 import { COLORS, SIZES } from '../constants/theme';
 import { SelectionCard, VSBadge, ModernButton, AnimatedBar, ComparisonSkeleton } from '../components';
 import { getCPUs, compareCPUs } from '../services/api';
@@ -10,6 +11,7 @@ import { useTheme } from '../context/ThemeContext';
 
 const CPUCompareScreen = ({ navigation }) => {
     const { colors, theme } = useTheme();
+    const { t } = useTranslation();
     const isDark = theme === 'dark';
     const [cpus, setCpus] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -55,12 +57,28 @@ const CPUCompareScreen = ({ navigation }) => {
         setComparisonResult(null);
 
         try {
+            console.log('🔍 Comparing CPUs:', leftCPU.slug, 'vs', rightCPU.slug);
             const result = await compareCPUs(leftCPU.slug, rightCPU.slug);
-            // Artificial delay for effect if response is instant (optional)
-            // setTimeout(() => setComparisonResult(result), 500);
+
+            console.log('✅ API Response:', JSON.stringify(result, null, 2));
+            console.log('📊 Left Benchmarks:', result.left?.data?.benchmarks);
+            console.log('📊 Right Benchmarks:', result.right?.data?.benchmarks);
+            console.log('⚙️ Left CPU Data:', {
+                cores: result.left?.data?.cores,
+                threads: result.left?.data?.threads,
+                baseClockMHz: result.left?.data?.baseClockMHz,
+                boostClockMHz: result.left?.data?.boostClockMHz
+            });
+            console.log('⚙️ Right CPU Data:', {
+                cores: result.right?.data?.cores,
+                threads: result.right?.data?.threads,
+                baseClockMHz: result.right?.data?.baseClockMHz,
+                boostClockMHz: result.right?.data?.boostClockMHz
+            });
+
             setComparisonResult(result);
         } catch (error) {
-            console.error(error);
+            console.error('❌ Comparison Error:', error);
         } finally {
             setComparing(false);
         }
@@ -135,10 +153,10 @@ const CPUCompareScreen = ({ navigation }) => {
                     </View>
                 </View>
 
-                <Text style={[styles.sectionTitle, { color: colors.text }]}>Benchmark Skorları</Text>
+                <Text style={[styles.sectionTitle, { color: colors.text }]}>{t('benchmarks.title')}</Text>
 
                 <ComparisonCard
-                    title="Passmark Puanı"
+                    title={t('cpu.passmark')}
                     leftValue={leftBenchmarks.passmark}
                     rightValue={rightBenchmarks.passmark}
                     maxValue={maxPassmark}
@@ -147,28 +165,44 @@ const CPUCompareScreen = ({ navigation }) => {
                 />
 
                 <ComparisonCard
-                    title="Tek Çekirdek (Cinebench)"
+                    title={t('cpu.cinebenchSingle')}
                     leftValue={leftBenchmarks.cinebenchS}
                     rightValue={rightBenchmarks.cinebenchS}
                     maxValue={maxSingle}
                     color={colors.secondary}
                     icon="cpu-64-bit"
                 />
+                {!leftBenchmarks.cinebenchS && !rightBenchmarks.cinebenchS && (
+                    <View style={[styles.noDataCard, { backgroundColor: colors.surfaceLight }]}>
+                        <MaterialCommunityIcons name="information-outline" size={16} color={colors.textSecondary} />
+                        <Text style={[styles.noDataText, { color: colors.textSecondary }]}>
+                            {t('cpu.noData')}
+                        </Text>
+                    </View>
+                )}
 
                 <ComparisonCard
-                    title="Çok Çekirdek (Cinebench)"
+                    title={t('cpu.cinebenchMulti')}
                     leftValue={leftBenchmarks.cinebenchM}
                     rightValue={rightBenchmarks.cinebenchM}
                     maxValue={maxMulti}
                     color={colors.success}
                     icon="view-grid-plus"
                 />
+                {!leftBenchmarks.cinebenchM && !rightBenchmarks.cinebenchM && (
+                    <View style={[styles.noDataCard, { backgroundColor: colors.surfaceLight }]}>
+                        <MaterialCommunityIcons name="information-outline" size={16} color={colors.textSecondary} />
+                        <Text style={[styles.noDataText, { color: colors.textSecondary }]}>
+                            {t('cpu.noData')}
+                        </Text>
+                    </View>
+                )}
 
-                <Text style={[styles.sectionTitle, { color: colors.text }]}>Teknik Özellikler</Text>
+                <Text style={[styles.sectionTitle, { color: colors.text }]}>{t('cpu.technicalSpecs')}</Text>
 
                 <View style={[styles.specsContainer, { backgroundColor: colors.surface }]}>
                     <View style={[styles.specRow, { borderBottomColor: colors.border }]}>
-                        <Text style={[styles.specLabel, { color: colors.textSecondary }]}>Çekirdek</Text>
+                        <Text style={[styles.specLabel, { color: colors.textSecondary }]}>{t('cpu.cores')}</Text>
                         <View style={styles.specValues}>
                             <Text style={[styles.specValue, { color: colors.text }]}>{left.data.cores}</Text>
                             <Text style={[styles.specDivider, { color: colors.textSecondary }]}>vs</Text>
@@ -176,27 +210,35 @@ const CPUCompareScreen = ({ navigation }) => {
                         </View>
                     </View>
                     <View style={[styles.specRow, { borderBottomColor: colors.border }]}>
-                        <Text style={[styles.specLabel, { color: colors.textSecondary }]}>İzlek (Threads)</Text>
+                        <Text style={[styles.specLabel, { color: colors.textSecondary }]}>{t('cpu.threads')}</Text>
                         <View style={styles.specValues}>
-                            <Text style={[styles.specValue, { color: colors.text }]}>{left.data.threads}</Text>
+                            <Text style={[styles.specValue, { color: colors.text }]}>{left.data.threads || 'N/A'}</Text>
                             <Text style={[styles.specDivider, { color: colors.textSecondary }]}>vs</Text>
-                            <Text style={[styles.specValue, { color: colors.text }]}>{right.data.threads}</Text>
+                            <Text style={[styles.specValue, { color: colors.text }]}>{right.data.threads || 'N/A'}</Text>
                         </View>
                     </View>
                     <View style={[styles.specRow, { borderBottomColor: colors.border }]}>
-                        <Text style={[styles.specLabel, { color: colors.textSecondary }]}>Temel Hız</Text>
+                        <Text style={[styles.specLabel, { color: colors.textSecondary }]}>{t('cpu.baseClock')}</Text>
                         <View style={styles.specValues}>
-                            <Text style={[styles.specValue, { color: colors.text }]}>{left.data.baseClockMHz} MHz</Text>
+                            <Text style={[styles.specValue, { color: colors.text }]}>
+                                {left.data.baseClockMHz ? `${left.data.baseClockMHz} MHz` : 'N/A'}
+                            </Text>
                             <Text style={[styles.specDivider, { color: colors.textSecondary }]}>vs</Text>
-                            <Text style={[styles.specValue, { color: colors.text }]}>{right.data.baseClockMHz} MHz</Text>
+                            <Text style={[styles.specValue, { color: colors.text }]}>
+                                {right.data.baseClockMHz ? `${right.data.baseClockMHz} MHz` : 'N/A'}
+                            </Text>
                         </View>
                     </View>
                     <View style={[styles.specRow, { borderBottomColor: colors.border }]}>
-                        <Text style={[styles.specLabel, { color: colors.textSecondary }]}>Boost Hız</Text>
+                        <Text style={[styles.specLabel, { color: colors.textSecondary }]}>{t('cpu.boostClock')}</Text>
                         <View style={styles.specValues}>
-                            <Text style={[styles.specValue, { color: colors.text }]}>{left.data.boostClockMHz} MHz</Text>
+                            <Text style={[styles.specValue, { color: colors.text }]}>
+                                {left.data.boostClockMHz ? `${left.data.boostClockMHz} MHz` : 'N/A'}
+                            </Text>
                             <Text style={[styles.specDivider, { color: colors.textSecondary }]}>vs</Text>
-                            <Text style={[styles.specValue, { color: colors.text }]}>{right.data.boostClockMHz} MHz</Text>
+                            <Text style={[styles.specValue, { color: colors.text }]}>
+                                {right.data.boostClockMHz ? `${right.data.boostClockMHz} MHz` : 'N/A'}
+                            </Text>
                         </View>
                     </View>
                 </View>
@@ -212,8 +254,8 @@ const CPUCompareScreen = ({ navigation }) => {
                     <MaterialCommunityIcons name="arrow-left" size={24} color={colors.text} />
                 </TouchableOpacity>
                 <View style={styles.headerContent}>
-                    <Text style={[styles.headerTitle, { color: colors.text }]}>İşlemci Karşılaştır</Text>
-                    <Text style={[styles.headerSubtitle, { color: colors.textSecondary }]}>AMD vs Intel performans analizi</Text>
+                    <Text style={[styles.headerTitle, { color: colors.text }]}>{t('cpu.title')}</Text>
+                    <Text style={[styles.headerSubtitle, { color: colors.textSecondary }]}>{t('cpu.subtitle')}</Text>
                 </View>
                 <View style={[styles.headerIcon, { backgroundColor: colors.secondary + '20' }]}>
                     <MaterialCommunityIcons name="cpu-64-bit" size={24} color={colors.secondary} />
@@ -227,18 +269,18 @@ const CPUCompareScreen = ({ navigation }) => {
             >
                 <View style={styles.selectionContainer}>
                     <SelectionCard
-                        label="1. İşlemci"
+                        label={t('cpu.first')}
                         value={leftCPU?.model}
-                        placeholder="Seçiniz..."
+                        placeholder={t('cpu.selectPlaceholder')}
                         icon="cpu-64-bit"
                         accentColor={COLORS.secondary}
                         onPress={() => openSelectionModal('left')}
                     />
                     <VSBadge size={44} />
                     <SelectionCard
-                        label="2. İşlemci"
+                        label={t('cpu.second')}
                         value={rightCPU?.model}
-                        placeholder="Seçiniz..."
+                        placeholder={t('cpu.selectPlaceholder')}
                         icon="cpu-64-bit"
                         accentColor={COLORS.secondary}
                         onPress={() => openSelectionModal('right')}
@@ -246,7 +288,7 @@ const CPUCompareScreen = ({ navigation }) => {
                 </View>
 
                 <ModernButton
-                    title="KARŞILAŞTIR"
+                    title={t('common.compare')}
                     onPress={handleCompare}
                     disabled={!leftCPU || !rightCPU}
                     loading={Boolean(comparing)}
@@ -271,9 +313,9 @@ const CPUCompareScreen = ({ navigation }) => {
                         <View style={[styles.modalHandle, { backgroundColor: colors.textSecondary }]} />
                         <View style={[styles.modalHeader, { borderBottomColor: colors.border }]}>
                             <View>
-                                <Text style={[styles.modalTitle, { color: colors.text }]}>İşlemci Seç</Text>
+                                <Text style={[styles.modalTitle, { color: colors.text }]}>{t('cpu.selectCpu')}</Text>
                                 <Text style={[styles.modalSubtitle, { color: colors.textSecondary }]}>
-                                    {filteredCpus.length} / {cpus.length} işlemci
+                                    {filteredCpus.length} / {cpus.length} {t('cpu.count', { count: '' }).replace('{{count}}', '').trim()}
                                 </Text>
                             </View>
                             <TouchableOpacity onPress={() => setModalVisible(false)} style={[styles.closeButton, { backgroundColor: colors.surfaceLight }]}>
@@ -286,7 +328,7 @@ const CPUCompareScreen = ({ navigation }) => {
                             <MaterialCommunityIcons name="magnify" size={22} color={colors.textSecondary} />
                             <TextInput
                                 style={[styles.searchInput, { color: colors.text }]}
-                                placeholder="İşlemci ara... (örn: Ryzen, i7)"
+                                placeholder={t('cpu.searchPlaceholder')}
                                 placeholderTextColor={colors.textSecondary}
                                 value={searchQuery}
                                 onChangeText={setSearchQuery}
@@ -620,6 +662,21 @@ const styles = StyleSheet.create({
         marginTop: 12,
         fontSize: 14,
         textAlign: 'center',
+    },
+    noDataCard: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: 8,
+        marginTop: -8,
+        marginBottom: SIZES.medium,
+        borderRadius: 6,
+        backgroundColor: COLORS.surfaceLight,
+    },
+    noDataText: {
+        marginLeft: 6,
+        fontSize: 12,
+        color: COLORS.textSecondary,
     },
 });
 

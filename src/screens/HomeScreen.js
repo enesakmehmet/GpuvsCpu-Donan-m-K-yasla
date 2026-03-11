@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useTranslation } from 'react-i18next';
 import { SIZES } from '../constants/theme';
 import { useTheme } from '../context/ThemeContext';
 import { GradientCard } from '../components';
@@ -30,6 +31,7 @@ function createStyles(colors) {
         logoRow: {
             flexDirection: 'row',
             alignItems: 'center',
+            flex: 1,
         },
         logoIcon: {
             width: 56,
@@ -256,6 +258,7 @@ const HomeScreen = ({ navigation }) => {
     const [devModalVisible, setDevModalVisible] = useState(false);
     const [lastSeenDate, setLastSeenDate] = useState(null);
     const { theme, toggleTheme, colors } = useTheme();
+    const { t } = useTranslation();
 
     const styles = React.useMemo(() => createStyles(colors), [colors]);
 
@@ -373,14 +376,10 @@ const HomeScreen = ({ navigation }) => {
                     </TouchableOpacity>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                         <TouchableOpacity
-                            style={styles.themeButton}
-                            onPress={toggleTheme}
+                            style={styles.bellButton}
+                            onPress={() => navigation.navigate('Settings')}
                         >
-                            <MaterialCommunityIcons
-                                name={theme === 'dark' ? 'white-balance-sunny' : 'moon-waning-crescent'}
-                                size={18}
-                                color={colors.text}
-                            />
+                            <MaterialCommunityIcons name="cog-outline" size={22} color={colors.text} />
                         </TouchableOpacity>
                         <TouchableOpacity
                             style={styles.bellButton}
@@ -399,7 +398,7 @@ const HomeScreen = ({ navigation }) => {
                     </View>
                 </View>
                 <Text style={styles.headerSubtitle}>
-                    En doğru donanım karşılaştırma platformu
+                    {t('home.subtitle')}
                 </Text>
             </View>
 
@@ -421,64 +420,64 @@ const HomeScreen = ({ navigation }) => {
                     <View style={styles.statDivider} />
                     <View style={styles.statItem}>
                         <Text style={styles.statNumber}>{accuracyCount}%</Text>
-                        <Text style={styles.statLabel}>🔄 Güncel</Text>
+                        <Text style={styles.statLabel}>🔄 {t('home.updated')}</Text>
                     </View>
                 </View>
 
                 {/* Menu Cards */}
-                <Text style={styles.sectionTitle}>Karşılaştırma Araçları</Text>
+                <Text style={styles.sectionTitle}>{t('home.comparisonTools')}</Text>
 
                 <GradientCard
-                    title="İşlemci Karşılaştır"
-                    subtitle="AMD vs Intel performans analizi"
+                    title={t('home.cpuCompare')}
+                    subtitle={t('home.cpuCompareDesc')}
                     icon="cpu-64-bit"
                     gradientColors={['#00D9C0', '#00A896']}
                     onPress={() => navigation.navigate('CPUCompare')}
                 />
 
                 <GradientCard
-                    title="Ekran Kartı Karşılaştır"
-                    subtitle="FPS ve Benchmark skorları"
+                    title={t('home.gpuCompare')}
+                    subtitle={t('home.gpuCompareDesc')}
                     icon="expansion-card"
                     gradientColors={['#76B900', '#5A9A00']}
                     onPress={() => navigation.navigate('GPUCompare')}
                 />
 
                 <GradientCard
-                    title="Darboğaz Analizi"
-                    subtitle="CPU ve GPU uyumluluk testi"
+                    title={t('home.bottleneck')}
+                    subtitle={t('home.bottleneckDesc')}
                     icon="speedometer"
                     gradientColors={['#FF6B6B', '#EE5A5A']}
                     onPress={() => navigation.navigate('SystemCompare')}
                 />
 
                 <GradientCard
-                    title="Laptop Karşılaştır"
-                    subtitle="Gaming Laptop Performansları"
+                    title={t('home.laptopCompare')}
+                    subtitle={t('home.laptopCompareDesc')}
                     icon="laptop"
                     gradientColors={['#6366F1', '#4F46E5']}
                     onPress={() => navigation.navigate('LaptopCompare')}
                 />
 
                 <GradientCard
-                    title="Sistem Tavsiyeleri"
-                    subtitle="1080p ve 2K ayın sistemleri"
+                    title={t('home.systemRecommendations')}
+                    subtitle={t('home.systemRecommendationsDesc')}
                     icon="desktop-classic"
                     gradientColors={['#3B82F6', '#1E40AF']}
                     onPress={() => navigation.navigate('RecommendedSystems')}
                 />
 
                 <GradientCard
-                    title="Benchmark Sıralaması"
-                    subtitle="En güçlü GPU ve CPU'lar"
+                    title={t('home.benchmarks')}
+                    subtitle={t('home.benchmarksDesc')}
                     icon="trophy"
                     gradientColors={['#F59E0B', '#D97706']}
                     onPress={() => navigation.navigate('BenchmarkRankings')}
                 />
 
                 <GradientCard
-                    title="PC Builder"
-                    subtitle="Uyumlu sistem oluşturucu"
+                    title={t('home.systemBuilder')}
+                    subtitle={t('home.systemBuilderDesc')}
                     icon="tools"
                     gradientColors={['#8B5CF6', '#6D28D9']}
                     onPress={() => navigation.navigate('PCBuilder')}
@@ -491,7 +490,7 @@ const HomeScreen = ({ navigation }) => {
 
                 {/* Footer */}
                 <View style={styles.footer}>
-                    <Text style={styles.footerText}>v1.3.7 Donanım Kıyasla</Text>
+                    <Text style={styles.footerText}>v1.4.0 {t('home.appName')}</Text>
                 </View>
             </ScrollView>
 

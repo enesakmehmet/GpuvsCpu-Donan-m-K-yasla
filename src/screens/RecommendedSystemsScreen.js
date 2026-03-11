@@ -1,10 +1,11 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, Alert, Platform } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, Alert, Platform, Modal } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useNavigation } from '@react-navigation/native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { useTranslation } from 'react-i18next';
 import { COLORS, SIZES } from '../constants/theme';
 import { getRecommendedSystems, getAppConfig } from '../services/api';
 import { useTheme } from '../context/ThemeContext';
@@ -93,6 +94,7 @@ const ResolutionFilter = ({ value, active, onPress, colors }) => (
 const RecommendedSystemsScreen = () => {
     const navigation = useNavigation();
     const { colors, theme } = useTheme();
+    const { t } = useTranslation();
     const isDark = theme === 'dark';
     const [systems, setSystems] = useState([]);
     const [loading, setLoading] = useState(false);
@@ -101,6 +103,10 @@ const RecommendedSystemsScreen = () => {
     const [isUnlocked, setIsUnlocked] = useState(false);
     const [adsWatched, setAdsWatched] = useState(0);
     const [adLoading, setAdLoading] = useState(false);
+
+    // Modal state for showing full component name
+    const [selectedComponent, setSelectedComponent] = useState(null);
+    const [componentModalVisible, setComponentModalVisible] = useState(false);
 
     // Dinamik config değerleri
     const [requiredAdsCount, setRequiredAdsCount] = useState(2);
@@ -125,6 +131,11 @@ const RecommendedSystemsScreen = () => {
     }, []);
 
     const initGate = async () => {
+        // GEÇİCİ: Reklam yasağı nedeniyle kontrolü devre dışı bıraktık (Bypass mode)
+        setIsUnlocked(true);
+        setGateLoading(false);
+        return;
+
         try {
             setGateLoading(true);
 
@@ -349,8 +360,8 @@ const RecommendedSystemsScreen = () => {
                             <MaterialCommunityIcons name="arrow-left" size={24} color="#FFF" />
                         </TouchableOpacity>
                         <View style={styles.headerTextContainer}>
-                            <Text style={styles.headerTitle}>🎯 Sistem Tavsiyeleri</Text>
-                            <Text style={styles.headerSubtitle}>Oyun deneyiminiz için optimize edilmiş sistemler</Text>
+                            <Text style={styles.headerTitle}>🎯 {t('system.title')}</Text>
+                            <Text style={styles.headerSubtitle}>{t('system.subtitle')}</Text>
                         </View>
                     </View>
                 </View>
@@ -365,8 +376,8 @@ const RecommendedSystemsScreen = () => {
                         onPress={() => setResolution('1080p')}
                     >
                         <Text style={[styles.tabIcon, resolution === '1080p' && styles.tabTextActive]}>🎮</Text>
-                        <Text style={[styles.tabText, resolution === '1080p' && styles.tabTextActive]}>1080p FHD</Text>
-                        <Text style={[styles.tabDesc, resolution === '1080p' && styles.tabDescActive]}>60-144+ FPS</Text>
+                        <Text style={[styles.tabText, resolution === '1080p' && styles.tabTextActive]}>{t('system.fhd')}</Text>
+                        <Text style={[styles.tabDesc, resolution === '1080p' && styles.tabDescActive]}>{t('system.fpsRange1080')}</Text>
                     </TouchableOpacity>
 
                     <TouchableOpacity
@@ -377,8 +388,8 @@ const RecommendedSystemsScreen = () => {
                         onPress={() => setResolution('1440p')}
                     >
                         <Text style={[styles.tabIcon, resolution === '1440p' && styles.tabTextActive]}>🖥️</Text>
-                        <Text style={[styles.tabText, resolution === '1440p' && styles.tabTextActive]}>1440p QHD</Text>
-                        <Text style={[styles.tabDesc, resolution === '1440p' && styles.tabDescActive]}>60-120+ FPS</Text>
+                        <Text style={[styles.tabText, resolution === '1440p' && styles.tabTextActive]}>{t('system.qhd')}</Text>
+                        <Text style={[styles.tabDesc, resolution === '1440p' && styles.tabDescActive]}>{t('system.fpsRange1440')}</Text>
                     </TouchableOpacity>
                 </View>
             </LinearGradient>
@@ -386,7 +397,7 @@ const RecommendedSystemsScreen = () => {
             {gateLoading ? (
                 <View style={styles.loadingContainer}>
                     <ActivityIndicator color={colors.primary} size="large" />
-                    <Text style={[styles.loadingText, { color: colors.textSecondary }]}>Yükleniyor...</Text>
+                    <Text style={[styles.loadingText, { color: colors.textSecondary }]}>{t('common.loading')}</Text>
                 </View>
             ) : !isUnlocked ? (
                 <View style={styles.gateContainer}>
@@ -478,7 +489,7 @@ const RecommendedSystemsScreen = () => {
                                     style={styles.cardBadge}
                                 >
                                     <Text style={styles.cardBadgeText}>
-                                        {index === 0 ? '🏆 EN İYİ SEÇİM' : `#${index + 1} ÖNERİLEN`}
+                                        {index === 0 ? `🏆 ${t('system.bestChoice')}` : `#${index + 1}`}
                                     </Text>
                                 </LinearGradient>
 
@@ -490,40 +501,68 @@ const RecommendedSystemsScreen = () => {
                                 {/* Component Grid */}
                                 <View style={styles.componentGrid}>
                                     {/* CPU */}
-                                    <View style={[styles.componentCard, { backgroundColor: colors.background }]}>
+                                    <TouchableOpacity
+                                        style={[styles.componentCard, { backgroundColor: colors.background }]}
+                                        onPress={() => {
+                                            setSelectedComponent({ label: t('system.processor'), value: s.cpu, emoji: '🔲' });
+                                            setComponentModalVisible(true);
+                                        }}
+                                        activeOpacity={0.7}
+                                    >
                                         <View style={[styles.componentIcon, { backgroundColor: '#EF4444' + '20' }]}>
                                             <Text style={styles.componentEmoji}>🔲</Text>
                                         </View>
-                                        <Text style={[styles.componentLabel, { color: colors.textSecondary }]}>İşlemci</Text>
+                                        <Text style={[styles.componentLabel, { color: colors.textSecondary }]}>{t('system.processor')}</Text>
                                         <Text style={[styles.componentValue, { color: colors.text }]} numberOfLines={2}>{s.cpu}</Text>
-                                    </View>
+                                    </TouchableOpacity>
 
                                     {/* GPU */}
-                                    <View style={[styles.componentCard, { backgroundColor: colors.background }]}>
+                                    <TouchableOpacity
+                                        style={[styles.componentCard, { backgroundColor: colors.background }]}
+                                        onPress={() => {
+                                            setSelectedComponent({ label: t('system.graphicsCard'), value: s.gpu, emoji: '🎮' });
+                                            setComponentModalVisible(true);
+                                        }}
+                                        activeOpacity={0.7}
+                                    >
                                         <View style={[styles.componentIcon, { backgroundColor: '#10B981' + '20' }]}>
                                             <Text style={styles.componentEmoji}>🎮</Text>
                                         </View>
-                                        <Text style={[styles.componentLabel, { color: colors.textSecondary }]}>Ekran Kartı</Text>
+                                        <Text style={[styles.componentLabel, { color: colors.textSecondary }]}>{t('system.graphicsCard')}</Text>
                                         <Text style={[styles.componentValue, { color: colors.text }]} numberOfLines={2}>{s.gpu}</Text>
-                                    </View>
+                                    </TouchableOpacity>
 
                                     {/* RAM */}
-                                    <View style={[styles.componentCard, { backgroundColor: colors.background }]}>
+                                    <TouchableOpacity
+                                        style={[styles.componentCard, { backgroundColor: colors.background }]}
+                                        onPress={() => {
+                                            setSelectedComponent({ label: t('system.memory'), value: s.ram, emoji: '📊' });
+                                            setComponentModalVisible(true);
+                                        }}
+                                        activeOpacity={0.7}
+                                    >
                                         <View style={[styles.componentIcon, { backgroundColor: '#3B82F6' + '20' }]}>
                                             <Text style={styles.componentEmoji}>📊</Text>
                                         </View>
-                                        <Text style={[styles.componentLabel, { color: colors.textSecondary }]}>Bellek</Text>
+                                        <Text style={[styles.componentLabel, { color: colors.textSecondary }]}>{t('system.memory')}</Text>
                                         <Text style={[styles.componentValue, { color: colors.text }]} numberOfLines={2}>{s.ram}</Text>
-                                    </View>
+                                    </TouchableOpacity>
 
                                     {/* Storage */}
-                                    <View style={[styles.componentCard, { backgroundColor: colors.background }]}>
+                                    <TouchableOpacity
+                                        style={[styles.componentCard, { backgroundColor: colors.background }]}
+                                        onPress={() => {
+                                            setSelectedComponent({ label: t('system.storage'), value: s.storage, emoji: '💾' });
+                                            setComponentModalVisible(true);
+                                        }}
+                                        activeOpacity={0.7}
+                                    >
                                         <View style={[styles.componentIcon, { backgroundColor: '#F59E0B' + '20' }]}>
                                             <Text style={styles.componentEmoji}>💾</Text>
                                         </View>
-                                        <Text style={[styles.componentLabel, { color: colors.textSecondary }]}>Depolama</Text>
+                                        <Text style={[styles.componentLabel, { color: colors.textSecondary }]}>{t('system.storage')}</Text>
                                         <Text style={[styles.componentValue, { color: colors.text }]} numberOfLines={2}>{s.storage}</Text>
-                                    </View>
+                                    </TouchableOpacity>
                                 </View>
 
                                 {/* Secondary Components */}
@@ -555,6 +594,40 @@ const RecommendedSystemsScreen = () => {
                     <View style={{ height: 40 }} />
                 </ScrollView>
             )}
+
+            {/* Component Detail Modal */}
+            <Modal
+                visible={componentModalVisible}
+                transparent={true}
+                animationType="fade"
+                onRequestClose={() => setComponentModalVisible(false)}
+            >
+                <TouchableOpacity
+                    style={styles.modalOverlay}
+                    activeOpacity={1}
+                    onPress={() => setComponentModalVisible(false)}
+                >
+                    <View style={[styles.componentModalContent, { backgroundColor: colors.surface }]}>
+                        {selectedComponent && (
+                            <>
+                                <Text style={styles.modalEmoji}>{selectedComponent.emoji}</Text>
+                                <Text style={[styles.modalLabel, { color: colors.textSecondary }]}>
+                                    {selectedComponent.label}
+                                </Text>
+                                <Text style={[styles.modalValue, { color: colors.text }]}>
+                                    {selectedComponent.value}
+                                </Text>
+                                <TouchableOpacity
+                                    style={[styles.modalCloseButton, { backgroundColor: colors.primary }]}
+                                    onPress={() => setComponentModalVisible(false)}
+                                >
+                                    <Text style={styles.modalCloseText}>Tamam</Text>
+                                </TouchableOpacity>
+                            </>
+                        )}
+                    </View>
+                </TouchableOpacity>
+            </Modal>
         </SafeAreaView>
     );
 };
@@ -837,6 +910,52 @@ const styles = StyleSheet.create({
         color: '#FFF',
         fontSize: 16,
         fontWeight: 'bold',
+    },
+    // Component Detail Modal Styles
+    modalOverlay: {
+        flex: 1,
+        backgroundColor: 'rgba(0, 0, 0, 0.6)',
+        justifyContent: 'center',
+        alignItems: 'center',
+        padding: 20,
+    },
+    componentModalContent: {
+        width: '90%',
+        maxWidth: 340,
+        borderRadius: 20,
+        padding: 24,
+        alignItems: 'center',
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 10 },
+        shadowOpacity: 0.25,
+        shadowRadius: 20,
+        elevation: 10,
+    },
+    modalEmoji: {
+        fontSize: 48,
+        marginBottom: 12,
+    },
+    modalLabel: {
+        fontSize: 14,
+        fontWeight: '500',
+        marginBottom: 8,
+    },
+    modalValue: {
+        fontSize: 18,
+        fontWeight: '700',
+        textAlign: 'center',
+        marginBottom: 20,
+        lineHeight: 26,
+    },
+    modalCloseButton: {
+        paddingHorizontal: 32,
+        paddingVertical: 12,
+        borderRadius: 12,
+    },
+    modalCloseText: {
+        color: '#FFF',
+        fontSize: 16,
+        fontWeight: '600',
     },
 });
 

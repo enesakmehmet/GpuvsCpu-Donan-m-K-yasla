@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Modal, FlatList, ActivityIndicator, StatusBar, TextInput, KeyboardAvoidingView, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { useTranslation } from 'react-i18next';
 import { COLORS, SIZES } from '../constants/theme';
 import { SelectionCard, VSBadge, ModernButton, AnimatedBar, ComparisonSkeleton } from '../components';
 import { getGPUs, compareGPUs } from '../services/api';
@@ -10,6 +11,7 @@ import { useTheme } from '../context/ThemeContext';
 
 const GPUCompareScreen = ({ navigation }) => {
     const { colors, theme } = useTheme();
+    const { t } = useTranslation();
     const isDark = theme === 'dark';
     const [gpus, setGpus] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -208,14 +210,14 @@ const GPUCompareScreen = ({ navigation }) => {
                 <View style={[styles.winnerContainer, { backgroundColor: colors.surface, borderColor: colors.border }]}>
                     <MaterialCommunityIcons name="trophy" size={32} color={COLORS.warning} />
                     <View style={styles.winnerInfo}>
-                        <Text style={[styles.winnerLabel, { color: colors.textSecondary }]}>Kazanan</Text>
+                        <Text style={[styles.winnerLabel, { color: colors.textSecondary }]}>{t('gpu.winner')}</Text>
                         <Text style={[styles.winnerText, { color: colors.primary }]}>
                             {left.score > right.score ? left.data.model : right.data.model}
                         </Text>
                     </View>
                 </View>
 
-                <Text style={[styles.sectionTitle, { color: colors.text }]}>Benchmark Skorları</Text>
+                <Text style={[styles.sectionTitle, { color: colors.text }]}>{t('gpu.benchmarkScores')}</Text>
 
                 <ComparisonCard
                     title="3DMark Time Spy"
@@ -235,11 +237,11 @@ const GPUCompareScreen = ({ navigation }) => {
                     icon="speedometer"
                 />
 
-                <Text style={[styles.sectionTitle, { color: colors.text }]}>Teknik Özellikler</Text>
+                <Text style={[styles.sectionTitle, { color: colors.text }]}>{t('gpu.technicalSpecs')}</Text>
 
                 <View style={[styles.specsContainer, { backgroundColor: colors.surface }]}>
                     <View style={[styles.specRow, { borderBottomColor: colors.border }]}>
-                        <Text style={[styles.specLabel, { color: colors.textSecondary }]}>Bellek (VRAM)</Text>
+                        <Text style={[styles.specLabel, { color: colors.textSecondary }]}>{t('gpu.vram')}</Text>
                         <View style={styles.specValues}>
                             <Text style={[styles.specValue, { color: colors.text }]}>{left.data.vramGB} GB</Text>
                             <Text style={[styles.specDivider, { color: colors.textSecondary }]}>vs</Text>
@@ -247,7 +249,7 @@ const GPUCompareScreen = ({ navigation }) => {
                         </View>
                     </View>
                     <View style={[styles.specRow, { borderBottomColor: colors.border }]}>
-                        <Text style={[styles.specLabel, { color: colors.textSecondary }]}>Bellek Tipi</Text>
+                        <Text style={[styles.specLabel, { color: colors.textSecondary }]}>{t('gpu.vramType')}</Text>
                         <View style={styles.specValues}>
                             <Text style={[styles.specValue, { color: colors.text }]}>{left.data.vramType}</Text>
                             <Text style={[styles.specDivider, { color: colors.textSecondary }]}>vs</Text>
@@ -255,7 +257,7 @@ const GPUCompareScreen = ({ navigation }) => {
                         </View>
                     </View>
                     <View style={[styles.specRow, { borderBottomColor: colors.border }]}>
-                        <Text style={[styles.specLabel, { color: colors.textSecondary }]}>Boost Hız</Text>
+                        <Text style={[styles.specLabel, { color: colors.textSecondary }]}>{t('gpu.boostClock')}</Text>
                         <View style={styles.specValues}>
                             <Text style={[styles.specValue, { color: colors.text }]}>{left.data.boostClock} MHz</Text>
                             <Text style={[styles.specDivider, { color: colors.textSecondary }]}>vs</Text>
@@ -263,7 +265,7 @@ const GPUCompareScreen = ({ navigation }) => {
                         </View>
                     </View>
                     <View style={[styles.specRow, { borderBottomColor: colors.border }]}>
-                        <Text style={[styles.specLabel, { color: colors.textSecondary }]}>TDP (Güç)</Text>
+                        <Text style={[styles.specLabel, { color: colors.textSecondary }]}>{t('gpu.tdp')}</Text>
                         <View style={styles.specValues}>
                             <Text style={[styles.specValue, { color: colors.text }]}>{left.data.tdp} W</Text>
                             <Text style={[styles.specDivider, { color: colors.textSecondary }]}>vs</Text>
@@ -274,10 +276,10 @@ const GPUCompareScreen = ({ navigation }) => {
 
                 {(Object.keys(leftFpsGames).length > 0 || Object.keys(rightFpsGames).length > 0) && (
                     <View style={styles.fpsContainer}>
-                        <Text style={[styles.sectionTitle, { color: colors.text }]}>Oyunlarda Beklenen FPS</Text>
+                        <Text style={[styles.sectionTitle, { color: colors.text }]}>{t('gpu.expectedFps')}</Text>
                         <Text style={[styles.fpsSubtitle, { color: colors.textSecondary }]}>
-                            * Ryzen 5 7600 işlemci baz alınarak hesaplanmıştır{'\n'}
-                            * High grafik ayarları, DLSS/FSR/Frame Gen kapalı
+                            {t('gpu.fpsNote')}{'\n'}
+                            {t('gpu.fpsNote2')}
                         </Text>
 
                         <View style={[styles.fpsTabs, { backgroundColor: colors.surfaceLight }]}>
@@ -370,11 +372,11 @@ const GPUCompareScreen = ({ navigation }) => {
                 <View style={styles.multiCompareHeader}>
                     <MaterialCommunityIcons name="chart-bar" size={22} color={colors.primary} />
                     <Text style={[styles.sectionTitle, { color: colors.text, marginBottom: 0, marginTop: 0, marginLeft: 8 }]}>
-                        Çoklu GPU Karşılaştırma
+                        {t('gpu.multiCompare')}
                     </Text>
                 </View>
                 <Text style={[styles.multiCompareSubtitle, { color: colors.textSecondary }]}>
-                    {items.length} ekran kartı karşılaştırılıyor
+                    {t('gpu.comparingGpus', { count: items.length })}
                 </Text>
 
                 <ScrollView
@@ -400,7 +402,7 @@ const GPUCompareScreen = ({ navigation }) => {
                                 {isWinner && (
                                     <View style={[styles.winnerBadge, { backgroundColor: brandColor }]}>
                                         <MaterialCommunityIcons name="trophy" size={12} color="#FFF" />
-                                        <Text style={styles.winnerBadgeText}>EN İYİ</Text>
+                                        <Text style={styles.winnerBadgeText}>{t('gpu.best')}</Text>
                                     </View>
                                 )}
 
@@ -513,7 +515,7 @@ const GPUCompareScreen = ({ navigation }) => {
                                         <View style={styles.metricLabelRow}>
                                             <MaterialCommunityIcons name="star" size={14} color={COLORS.warning} />
                                             <Text style={[styles.multiMetricLabel, { color: colors.text, fontWeight: '600' }]}>
-                                                Genel Skor
+                                                {t('gpu.overallScore')}
                                             </Text>
                                         </View>
                                         <View style={[styles.multiMetricBarBg, { backgroundColor: colors.surfaceLight }]}>
@@ -548,7 +550,7 @@ const GPUCompareScreen = ({ navigation }) => {
                 <View style={[styles.compareSummary, { backgroundColor: colors.surface, borderColor: colors.border }]}>
                     <MaterialCommunityIcons name="information-outline" size={18} color={colors.textSecondary} />
                     <Text style={[styles.compareSummaryText, { color: colors.textSecondary }]}>
-                        Kartları sağa-sola kaydırarak tüm değerleri görebilirsiniz
+                        {t('gpu.scrollHint')}
                     </Text>
                 </View>
             </View>
@@ -571,8 +573,8 @@ const GPUCompareScreen = ({ navigation }) => {
                         <MaterialCommunityIcons name="arrow-left" size={24} color={colors.text} />
                     </TouchableOpacity>
                     <View style={styles.headerContent}>
-                        <Text style={[styles.headerTitle, { color: colors.text }]}>Ekran Kartı Karşılaştır</Text>
-                        <Text style={[styles.headerSubtitle, { color: colors.textSecondary }]}>FPS ve Benchmark skorları</Text>
+                        <Text style={[styles.headerTitle, { color: colors.text }]}>{t('gpu.title')}</Text>
+                        <Text style={[styles.headerSubtitle, { color: colors.textSecondary }]}>{t('gpu.subtitle')}</Text>
                     </View>
                     <View style={[styles.headerIcon, { backgroundColor: COLORS.nvidia + '20' }]}>
                         <MaterialCommunityIcons name="expansion-card" size={24} color={COLORS.nvidia} />
@@ -587,7 +589,7 @@ const GPUCompareScreen = ({ navigation }) => {
                         <Text
                             style={[styles.modeTabText, { color: colors.textSecondary }, mode === 'dual' && styles.modeTabTextActive]}
                         >
-                            2 GPU
+                            {t('gpu.dualMode')}
                         </Text>
                     </TouchableOpacity>
                     <TouchableOpacity
@@ -597,7 +599,7 @@ const GPUCompareScreen = ({ navigation }) => {
                         <Text
                             style={[styles.modeTabText, { color: colors.textSecondary }, mode === 'multi' && styles.modeTabTextActive]}
                         >
-                            Çoklu (3-4 GPU)
+                            {t('gpu.multiMode')}
                         </Text>
                     </TouchableOpacity>
                 </View>
@@ -606,18 +608,18 @@ const GPUCompareScreen = ({ navigation }) => {
                     <>
                         <View style={styles.selectionContainer}>
                             <SelectionCard
-                                label="1. Ekran Kartı"
+                                label={t('gpu.first')}
                                 value={leftGPU?.model}
-                                placeholder="Seçiniz..."
+                                placeholder={t('gpu.selectPlaceholder')}
                                 icon="expansion-card"
                                 accentColor={COLORS.nvidia}
                                 onPress={() => openSelectionModal('left')}
                             />
                             <VSBadge size={44} />
                             <SelectionCard
-                                label="2. Ekran Kartı"
+                                label={t('gpu.second')}
                                 value={rightGPU?.model}
-                                placeholder="Seçiniz..."
+                                placeholder={t('gpu.selectPlaceholder')}
                                 icon="expansion-card"
                                 accentColor={COLORS.nvidia}
                                 onPress={() => openSelectionModal('right')}
@@ -625,7 +627,7 @@ const GPUCompareScreen = ({ navigation }) => {
                         </View>
 
                         <ModernButton
-                            title="KARŞILAŞTIR"
+                            title={t('gpu.compare')}
                             onPress={handleCompare}
                             disabled={!leftGPU || !rightGPU}
                             loading={Boolean(comparing)}
@@ -644,10 +646,10 @@ const GPUCompareScreen = ({ navigation }) => {
                         {/* Seçim Alanı Başlığı */}
                         <View style={styles.multiSelectionHeader}>
                             <Text style={[styles.multiSelectionHeaderTitle, { color: colors.text }]}>
-                                Seçili GPU'lar ({multiSelected.length}/4)
+                                {t('gpu.selectedGpus')} ({multiSelected.length}/4)
                             </Text>
                             <Text style={[styles.multiSelectionHeaderSub, { color: colors.textSecondary }]}>
-                                En az 2 GPU seçin
+                                {t('gpu.selectMin2')}
                             </Text>
                         </View>
 
@@ -724,10 +726,10 @@ const GPUCompareScreen = ({ navigation }) => {
                                             />
                                         </View>
                                         <Text style={[styles.multiSelectionAddText, { color: colors.primary }]}>
-                                            GPU Ekle
+                                            {t('gpu.addGpu')}
                                         </Text>
                                         <Text style={[styles.multiSelectionAddSub, { color: colors.textSecondary }]}>
-                                            {4 - multiSelected.length} slot kaldı
+                                            {t('gpu.slotsLeft', { count: 4 - multiSelected.length })}
                                         </Text>
                                     </TouchableOpacity>
                                 )}
@@ -757,9 +759,9 @@ const GPUCompareScreen = ({ navigation }) => {
                         <View style={[styles.modalHandle, { backgroundColor: colors.textSecondary }]} />
                         <View style={[styles.modalHeader, { borderBottomColor: colors.border }]}>
                             <View>
-                                <Text style={[styles.modalTitle, { color: colors.text }]}>Ekran Kartı Seç</Text>
+                                <Text style={[styles.modalTitle, { color: colors.text }]}>{t('gpu.selectGpu')}</Text>
                                 <Text style={[styles.modalSubtitle, { color: colors.textSecondary }]}>
-                                    {filteredGpus.length} / {gpus.length} ekran kartı
+                                    {filteredGpus.length} / {gpus.length} {t('gpu.count')}
                                 </Text>
                             </View>
                             <TouchableOpacity onPress={() => setModalVisible(false)} style={[styles.closeButton, { backgroundColor: colors.surfaceLight }]}>
@@ -772,7 +774,7 @@ const GPUCompareScreen = ({ navigation }) => {
                             <MaterialCommunityIcons name="magnify" size={22} color={colors.textSecondary} />
                             <TextInput
                                 style={[styles.searchInput, { color: colors.text }]}
-                                placeholder="Ekran kartı ara... (örn: RTX, RX)"
+                                placeholder={t('gpu.searchPlaceholder')}
                                 placeholderTextColor={colors.textSecondary}
                                 value={gpuSearchQuery}
                                 onChangeText={setGpuSearchQuery}
@@ -787,7 +789,7 @@ const GPUCompareScreen = ({ navigation }) => {
                         </View>
 
                         <View style={[styles.modalFilters, { borderBottomColor: colors.border }]}>
-                            <Text style={[styles.filterGroupLabel, { color: colors.textSecondary }]}>Marka</Text>
+                            <Text style={[styles.filterGroupLabel, { color: colors.textSecondary }]}>{t('gpu.brand')}</Text>
                             <View style={styles.filterChipsRow}>
                                 <TouchableOpacity
                                     style={[styles.filterChip, { borderColor: colors.border, backgroundColor: colors.background }, gpuBrandFilter === 'ALL' && { backgroundColor: colors.primary, borderColor: colors.primary }]}
@@ -796,7 +798,7 @@ const GPUCompareScreen = ({ navigation }) => {
                                     <Text
                                         style={[styles.filterChipText, { color: colors.textSecondary }, gpuBrandFilter === 'ALL' && { color: '#fff' }]}
                                     >
-                                        Hepsi
+                                        {t('gpu.all')}
                                     </Text>
                                 </TouchableOpacity>
                                 <TouchableOpacity
@@ -830,7 +832,7 @@ const GPUCompareScreen = ({ navigation }) => {
                                     <Text
                                         style={[styles.filterChipText, { color: colors.textSecondary }, !gpuMinVram && { color: '#fff' }]}
                                     >
-                                        Tümü
+                                        {t('gpu.allFilter')}
                                     </Text>
                                 </TouchableOpacity>
                                 <TouchableOpacity
@@ -845,7 +847,7 @@ const GPUCompareScreen = ({ navigation }) => {
                                 </TouchableOpacity>
                             </View>
 
-                            <Text style={[styles.filterGroupLabel, { color: colors.textSecondary }]}>Çıkış Yılı</Text>
+                            <Text style={[styles.filterGroupLabel, { color: colors.textSecondary }]}>{t('gpu.releaseYear')}</Text>
                             <View style={styles.filterChipsRow}>
                                 <TouchableOpacity
                                     style={[styles.filterChip, { borderColor: colors.border, backgroundColor: colors.background }, !gpuMinYear && { backgroundColor: colors.primary, borderColor: colors.primary }]}
@@ -854,7 +856,7 @@ const GPUCompareScreen = ({ navigation }) => {
                                     <Text
                                         style={[styles.filterChipText, { color: colors.textSecondary }, !gpuMinYear && { color: '#fff' }]}
                                     >
-                                        Tümü
+                                        {t('gpu.allFilter')}
                                     </Text>
                                 </TouchableOpacity>
                                 <TouchableOpacity
@@ -880,7 +882,7 @@ const GPUCompareScreen = ({ navigation }) => {
                                 <View style={styles.emptySearch}>
                                     <MaterialCommunityIcons name="magnify-close" size={48} color={colors.textSecondary} />
                                     <Text style={[styles.emptySearchText, { color: colors.textSecondary }]}>
-                                        Sonuç bulunamadı
+                                        {t('gpu.noResults')}
                                     </Text>
                                 </View>
                             }
